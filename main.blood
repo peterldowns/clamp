@@ -53,11 +53,12 @@ pub enum Command {
     Inspect(InspectCommand),
 }
 
-pub fn main() -> u8 needs { std.sys.Env, std.sys.Stdio } {
-    run("", "README.md")
+pub fn main() -> u8 needs { std.sys.Env, std.sys.Stdio, std.sys.Fs } fails { cliapp.GuideLoadError } {
+    let guides = cliapp.load_guides("guides")?
+    run("", "README.md", move guides)
 }
 
-pub fn run(commit: str, docs_url: str) -> u8 needs { std.sys.Env, std.sys.Stdio } {
+pub fn run(commit: str, docs_url: str, move guides: Vec<cliapp.GuideTopic> = []) -> u8 needs { std.sys.Env, std.sys.Stdio } {
     let app = cliapp.App {
         name: "textsize",
         version: "0.1.0",
@@ -67,7 +68,7 @@ pub fn run(commit: str, docs_url: str) -> u8 needs { std.sys.Env, std.sys.Stdio 
             cliapp.CommandGroup { title: "Measurements", commands: ["bytes", "words", "stats", "inspect"] },
             cliapp.CommandGroup { title: "Resources", commands: ["guide", "completion"] },
         ],
-        guides: textsize_guides(),
+        guides,
         help_on_empty: true,
         examples: [
             cliapp.Example {

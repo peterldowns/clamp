@@ -77,7 +77,7 @@ lookup, are outside this API.
 ## Using cliapp in another CLI
 
 Add `cliapp` as a workspace package and declare it as a local dependency
-with `.Env` and `.Stdio` capabilities. See [this workspace](workspace.blood)
+with `.Env`, `.Stdio`, and `.Fs` capabilities. See [this workspace](workspace.blood)
 and [the demo manifest](package.blood).
 
 1. Describe the arguments with `@derive(cli.Command)` on a struct. Use a
@@ -88,12 +88,22 @@ and [the demo manifest](package.blood).
 3. Map the decoded command to an application operation in `dispatch`, then
    turn the result into CLI output and an exit code. See [the example adapter](main.blood).
 
-To add offline guides, set `App.guides` to a list of
-`cliapp.GuideTopic { topic, summary, markdown }` values. cliapp registers
-`guide`, lists topic summaries with `guide list`, and offers the configured
-topics in help and shell completion. `guide` opens `overview` when present
-and otherwise lists topics. Use unique topic names and reserve `list` for
-the index. The [demo guides](guides.blood) are compiled into the executable.
+For offline guides, keep a [topics.yaml](guides/topics.yaml) mapping from
+topic IDs to one-line summaries and a Markdown file named `<topic>.md` for
+each entry. `cliapp.load_guides("guides")` validates and loads the cards in
+index order. You can also create `GuideTopic { topic, summary, markdown }`
+values directly. Pass the resulting list as `App.guides`.
+
+cliapp registers `guide`, lists summaries with `guide list`, and offers the
+topics in help and shell completion. Bare `guide` opens `overview` when
+present and otherwise lists topics. The demo build embeds the cards in
+`bin/textsize`. Edit the files in [guides/](guides/) and rebuild, or run
+`blood run -- guide <topic>` from the repository root to preview file edits.
+
+Guide cards use Blood's Markdown ANSI renderer on terminals. Redirected
+output stays Markdown. Set `NO_COLOR=1` for Markdown on a terminal too.
+Applications that render guide cards themselves can call
+`cliapp.render_guide(markdown, width, color)`.
 
 The same command definition drives parsing, help, and shell completion. Help
 and errors use color on their respective terminals and honor `NO_COLOR` and

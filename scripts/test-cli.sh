@@ -41,6 +41,9 @@ grep -Fq '# Getting started with textsize' "$tmp/guide-overview"
 grep -Fq 'measurements  Understand bytes' "$tmp/guide-list"
 ./bin/textsize guide measurements > "$tmp/guide-card"
 grep -Fq '# Measurements' "$tmp/guide-card"
+cp ./bin/textsize "$tmp/textsize"
+(cd "$tmp" && ./textsize guide measurements > standalone-guide)
+cmp "$tmp/guide-card" "$tmp/standalone-guide"
 
 ./bin/textsize > "$tmp/root-help"
 ./bin/textsize --help > "$tmp/root-flag"
