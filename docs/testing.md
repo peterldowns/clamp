@@ -63,7 +63,29 @@ For a group, the message gives its title: `command group "People": no command
 the app has guides. The function checks `command`, `commands`, and `parent`. It
 doesn't read the text of `invocation`.
 
+## Check computed values
+
+`clamp.complete_line` returns what Tab would offer at the end of a command line,
+using the function you give [`clamp.run_with_completion`](completion.md#compute-values-in-your-code).
+End the line with a space to complete a new word:
+
+```blood
+test "deploy offers the builds in the store" {
+    provide { std.sys.Env.Test, std.sys.MemFs } {
+        std.sys.Fs.make_dir_all("store")?
+        std.sys.write_text("store/build-42", "")?
+        let found = clamp.complete_line<Invocation>(app(), "ship --store store deploy ", complete) ?? []
+        assert found.len() == 1
+        assert found[0].value == "build-42"
+    }
+}
+```
+
+It returns `.None` when your function does, and when the last word isn't a value,
+such as a command or the name of an option.
+
 ## More examples
 
-The [textsize tests](../examples/textsize/main_tests.blood) and
+The [textsize tests](../examples/textsize/main_tests.blood),
+[migrations tests](../examples/migrations/main_tests.blood), and
 [clamp's own tests](../clamp/main_tests.blood) have more examples.

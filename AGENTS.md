@@ -3,6 +3,7 @@ This repository is `clamp`, a CLI toolkit for the Blood language. The root is a 
 - `clamp/`: the library. Users depend on this folder, so keep example code out of it.
 - `demo/`: the short program shown in the README and teaser. `demo/bench/` has the same CLI written with seven other libraries; `demo/video/` is the teaser film.
 - `examples/textsize/`: a complete application built on clamp, with guide files, embedded build metadata, and shell checks.
+- `examples/migrations/`: a small program that computes completion values from the files in a directory.
 - `docs/`: reference pages linked from `README.md`. Keep the README short and put detail there.
 
 Run `blood guide` for syntax/laws, `blood guide std` for typed stdlib signatures, and `blood guide list` for all topics.

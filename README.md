@@ -95,8 +95,9 @@ For more information, try '--help'.
   in time to [set up a logger](docs/commands.md#set-up-services-from-the-options).
 - **Completion that follows the binary.** The Bash, Zsh, and Fish scripts ask
   the installed program for its rules each time you press Tab. Add a command,
-  rebuild, and the script you already installed offers it.
-  [Shell completion](docs/completion.md)
+  rebuild, and the script you already installed offers it. Your own code can
+  [compute values](docs/completion.md#compute-values-in-your-code), such as
+  record IDs. [Shell completion](docs/completion.md)
 - **Offline guides.** Ship short Markdown pages inside your program. `guide`
   styles them in a terminal and prints plain Markdown to a pipe.
   [Guides](docs/guides.md)
@@ -172,8 +173,8 @@ Where the others match or go further:
 - cobra, click, and usage-rs also complete by asking the program, so their
   installed scripts pick up new commands too.
 - cobra, clap, click, and usage-rs support PowerShell. clamp doesn't.
-- cobra, click, and usage-rs let you compute completion values in your own
-  code. clamp completes the names and values in your types, or a file name.
+- cobra, click, and usage-rs also let you compute completion values in your own
+  code.
 - cobra generates man pages. clap does with `clap_mangen`, and usage-rs does
   with the `usage` command. clamp doesn't.
 - kong and usage-rs can read settings from configuration files, and cobra pairs
@@ -217,6 +218,8 @@ three runs of 300 rounds, with every program built with stock release settings.
 - [Working on clamp](docs/development.md)
 - [demo/](demo/main.blood): a short program in one file
 - [examples/textsize/](examples/textsize/README.md): a complete application
+- [examples/migrations/](examples/migrations/README.md): completion values
+  computed from files
 - [Teaser video](demo/video/)
 
 ## License

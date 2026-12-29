@@ -47,9 +47,10 @@ comment for its own. clamp prints the script and never edits shell files itself.
 ## How it stays current
 
 The installed script contains no commands or options from your program. Each time
-you press Tab, it runs `ship __complete <shell>` and uses the rules that come
-back. Those rules come from the same types that parse the arguments, so a rebuilt
-program offers its new commands and values without a new script.
+you press Tab, it runs `ship __complete <shell>` with the command line up to the
+cursor, and uses the rules or values that come back. The rules come from the same
+types that parse the arguments, so a rebuilt program offers its new commands and
+values without a new script.
 
 This also means each Tab starts your program once. clamp answers `__complete`
 before it calls `dispatch`, but anything your `main` does before `clamp.run`
@@ -62,6 +63,7 @@ still runs, so keep that short and don't print from it.
 - Guide topics
 - File names, directory names, or a fixed list of words, with the `complete`
   [attribute](commands.md#attributes)
+- Values that [your own code computes](#compute-values-in-your-code)
 
 | `complete` | Tab offers |
 | --- | --- |
@@ -80,10 +82,101 @@ still runs, so keep that short and don't print from it.
   commands and options. `completion` and `guide` count, so this includes a
   program with no commands of its own.
 - Bash 3.2, which macOS installs as `/bin/bash`, applies `"none"` and quotes file
-  names from the second Tab in each shell session.
+  names from the second Tab in each shell session. On the first Tab, it also
+  offers file names in place of an empty list of computed values.
 
-You can't supply a function that computes candidates, such as a list of records
-from a database. PowerShell and other shells aren't supported.
+PowerShell and other shells aren't supported.
+
+## Compute values in your code
+
+Some values are only known when someone presses Tab, such as the builds in a
+directory. Pass a function that finds them to `clamp.run_with_completion`, which
+otherwise works like `clamp.run`:
+
+```blood
+pub fn run() -> u8 needs { std.sys.Env, std.sys.Fs, std.sys.Stdio } {
+    clamp.run_with_completion<Invocation>(app(), complete, dispatch)
+}
+
+priv fn complete(line: clamp.Line) -> Option<Vec<clamp.Candidate>> needs { std.sys.Fs } {
+    match line.argument {
+        "build" => .Some(builds(line) ?? []),
+        _ => .None,
+    }
+}
+
+/// Offer the builds in the `--store` directory.
+priv fn builds(line: clamp.Line) -> Vec<clamp.Candidate>
+    needs { std.sys.Fs } fails { cli.Usage, std.sys.IoError } {
+    let options = line.shared<Options>()?
+    let found: Vec<clamp.Candidate> = []
+    for entry in std.sys.Fs.list(options.store)? {
+        found.push(clamp.Candidate { value: entry.name.clone(), description: "in ${options.store}" })
+    }
+    found
+}
+```
+
+clamp calls the function for each value being typed, whether by position or after
+an option. Return `.Some` to offer exactly those candidates. Return `.None` to
+leave the value to its type and its `complete` attribute. The function can't fail,
+so decide what an error means. Here `?? []` offers nothing.
+
+Set `complete: "none"` on the arguments you compute. The attribute applies when
+the function isn't asked, such as after an option that the program doesn't have.
+
+`clamp.Line` describes the command line up to the cursor:
+
+| Member | Contents |
+| --- | --- |
+| `argument` | The field being filled, as your struct spells it: `"build"`, `"dry_run"` |
+| `command` | The command, without aliases: `"deploy"`, `"logs show"`. Empty at the root |
+| `prefix` | The part of the value already typed. You don't need to filter by it. |
+| `args<S>()` | The command's arguments so far, read into a struct |
+| `shared<S>()` | The [options for every command](commands.md#options-for-every-command) so far, read into a struct |
+
+`S` can be the struct you parse with, or a smaller one that repeats some of its
+fields. Both methods include defaults and `env` values, and leave out the value
+under the cursor. The line is unfinished, so arguments may be missing. A missing
+`str` reads as `""`. If another required type is missing, the method fails, so
+read a struct without that field.
+
+To pass the shared options to `shared`, give them a struct of their own:
+
+```blood
+@derive(cli.Command)
+pub struct Invocation {
+    options: Options,
+    command: Command,
+}
+```
+
+The [migrations example](../examples/migrations/complete.blood) shares one
+function between four commands. It skips values already on the line and finds its
+directory from an option, the environment, or a configuration file.
+[Testing](testing.md#check-computed-values) shows how to test such a function.
+
+### What to expect
+
+- The function runs on every Tab, so keep it quick. It must not print to standard
+  output, because the shell script runs unexpected output as code. Standard error
+  is discarded.
+- Candidates are never run as shell code. Spaces, quotes, `$`, and other special
+  characters are quoted when they are inserted. A candidate that contains a line
+  break or another control character is left out.
+- `~` and exported variables on the command line are filled in, so
+  `--store ~/builds` works. Command substitutions such as `$(pwd)` aren't run and
+  stay as text.
+- Zsh and Fish show descriptions. Bash shows only the values.
+- The shell adds a space after a completed value.
+- A value that `conflicts` with the rest of the line gets no candidates.
+- An option with `require` gets computed values only once the option it requires
+  is on the line. Until then, the rest of that line doesn't get them either. An
+  option that takes two values at once never does.
+
+Computed values need a script printed by clamp 0.2 or later. A script from clamp
+0.1 still completes everything else. To update it, repeat the
+[install step](#install-the-script) that writes the script.
 
 ## Hide the command
 

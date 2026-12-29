@@ -11,6 +11,7 @@ compiler version.
 | [clamp/](../clamp/) | The library. This is the folder other projects depend on. |
 | [demo/](../demo/) | A one-file program, the library comparison in `bench/`, and the teaser in `video/` |
 | [examples/textsize/](../examples/textsize/README.md) | A complete application with guide files and a release build |
+| [examples/migrations/](../examples/migrations/README.md) | A small program whose completion values come from files |
 | [docs/](../docs/) | These pages |
 
 The root is a workspace with no program of its own, so name the one to run:
