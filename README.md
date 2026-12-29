@@ -1,171 +1,196 @@
-# textsize
+<img src="assets/logo.png" alt="clamp" width="320">
 
-A small Blood CLI that counts Unicode code points, UTF-8 bytes, and words
-separated by whitespace. Combining marks count as separate code points.
-The demo uses [clamp](clamp/main.blood), a reusable Blood package that adds
-terminal help, docs links, examples, and build metadata to Blood's standard CLI.
+# clamp
 
-## Build, test, and lint
+clamp ("cli, amped") is a toolkit for writing command-line programs in
+[Blood](https://github.com/anomalyco/blood). You describe your commands as Blood
+types. clamp uses that one definition to parse arguments, print help, and
+complete commands in the shell.
 
-Use [Blood 0.0.26](https://github.com/anomalyco/blood/releases/tag/v0.0.26),
-[Clang 16 or newer](https://blood-lang.org/), and [mise](https://mise.jdx.dev/).
-Install Blood with the official installer and make sure `blood --version`
-works in your shell. The workspace manifest pins the compiler version.
-
-```sh
-mise trust
-mise run build
-mise run test
-mise run lint
-
-./bin/textsize 'café 🩸'          # 6
-./bin/textsize --bytes 'café 🩸'  # 10
-./bin/textsize bytes 'café 🩸'    # 10
-./bin/textsize words 'one  two three'  # 3
-./bin/textsize stats 'café 🩸'    # all three counts as text
-./bin/textsize stats --format json 'café 🩸'
-./bin/textsize --help
-./bin/textsize inspect stats --format json 'café 🩸'
-./bin/textsize help inspect stats
-./bin/textsize inspect stats --help
-./bin/textsize guide
-./bin/textsize guide list
-./bin/textsize guide measurements
-./bin/textsize --version
-```
-
-The build script embeds the current Git commit in the executable. It adds
-`.dirty` when the checkout has uncommitted changes and uses `unknown` when
-Git metadata is unavailable. The generated Blood entry point lives in
-`release_main.blood`, which Git ignores. The build writes `bin/textsize`.
-The executable links to this README in the repository root.
-
-### Testing clamp
-
-Run `blood test` from the repository root. It needs no prebuilt `textsize`
-binary. The [clamp fixture](clamp/main_tests.blood) calls the public runner
-with Blood's in-memory argument, environment, and standard I/O services.
-It checks typed dispatch, nested examples, help and version output, terminal
-color, exit codes, and dynamic completion for all three shells. The
-[textsize tests](main_tests.blood) also call the demo through the runner.
-
-The [shell probes](clamp/completion_tests.blood) exercise the generated scripts
-with Bash, Zsh, and Fish when each is on `PATH`. Blood reports a skip for an
-unavailable shell. `mise run test` additionally builds the executable and
-checks the Git-stamped version and the real process entry point.
-
-### Shell completion
-
-Put the repository's `bin` directory on your `PATH`, then load the script for
-your shell.
-
-- For Bash, save and load the script with
-  `textsize completion bash > ~/.textsize-completion.bash && source ~/.textsize-completion.bash`.
-- For Zsh, run `mkdir -p ~/.zfunc && textsize completion zsh > ~/.zfunc/_textsize`,
-  then add `fpath=(~/.zfunc $fpath)` before `compinit` in your `~/.zshrc`.
-- For Fish, run `mkdir -p ~/.config/fish/completions && textsize completion fish > ~/.config/fish/completions/textsize.fish`.
-
-The installed script queries the running executable through `__complete` on
-each Tab. It loads the current shell rules from Blood's command tree, flags,
-and declared values. A rebuilt binary can add commands without replacing the
-installed script. `--completions <shell>` also generates this script.
-Set `show_completion: false` in `clamp.App` to hide the command from root
-help and shell suggestions. Users can still invoke it directly.
-Application-specific completion callbacks, such as pgmigrate's migration ID
-lookup, are outside this API.
-
-## Using clamp in another CLI
-
-Add `clamp` as a workspace package and declare it as a local dependency
-with `.Env` and `.Stdio` capabilities. See [this workspace](workspace.blood)
-and [the demo manifest](package.blood).
-
-1. Describe the arguments with `@derive(cli.Command)` on a struct. Use a
-   derived enum for subcommands, with a typed argument payload for each variant.
-2. In `main`, call `clamp.run<Command>(app, dispatch)`. Set the name, version,
-   docs URL, and example invocations once in `clamp.App`. Pass your CI or build
-   script's revision as `commit` to include it in `--version`.
-3. Map the decoded command to an application operation in `dispatch`, then
-   turn the result into CLI output and an exit code. See [the example adapter](main.blood).
-
-### Guide sources
-
-Set `App.guides` to a `Vec<clamp.GuideTopic>` from any source. For an
-inline guide, construct the card directly.
+## Example
 
 ```blood
-let app = clamp.App {
-    name: "example",
-    version: "1.0.0",
-    guides: [
-        clamp.GuideTopic {
-            topic: "overview",
-            summary: "Get started.",
-            markdown: "# Getting started\n\nRun `example --help` to see the commands.\n",
+namespace greet
+
+/// Say hello or goodbye.
+@derive(cli.Command)
+pub enum Command {
+    /// Greet someone by name.
+    Hello(HelloArgs),
+    /// Say goodbye.
+    Bye,
+}
+
+@derive(cli.Command)
+pub struct HelloArgs {
+    @cli.Command(short: "s", default: "plain", help: "How to say it")
+    style: Style,
+    @cli.Command(positional: true, help: "Who to greet")
+    name: str,
+}
+
+@derive(Copy, cli.Value)
+pub enum Style { Plain, Loud }
+
+pub fn main() -> u8 needs { std.sys.Env, std.sys.Stdio } fails { std.sys.IoError } {
+    let app = clamp.App {
+        name: "greet",
+        version: "1.0.0",
+        examples: [clamp.Example { command: "hello", invocation: "greet hello --style loud Ada" }],
+    }
+    clamp.run<Command>(app, dispatch)?
+}
+
+priv fn dispatch(command: Command) -> u8 needs { std.sys.Stdio } fails { std.sys.IoError } {
+    let text = match command {
+        Command.Hello(args) => match args.style {
+            Style.Plain => "Hello, ${args.name}.",
+            Style.Loud => "HELLO, ${args.name}!",
         },
-    ],
+        Command.Bye => "Goodbye.",
+    }
+    std.sys.Stdio.write_out("$text\n")?
+    0
 }
 ```
 
-An app can also generate its cards, embed them at build time, or supply its
-own loader. The optional `clamp.load_guides("guides")` helper reads a
-[topics.yaml](guides/topics.yaml) mapping of topic IDs to one-line summaries
-and a matching `<topic>.md` for each entry. Calling that helper requires
-`std.sys.Fs` in the application. Inline and embedded cards use the runner's
-usual environment and standard I/O services.
+`dispatch` receives a typed value and returns the exit code.
 
-With a nonempty list, clamp registers `guide`, lists aligned summaries and
-usage hints with `guide list`, and offers topics in help and shell completion.
-Bare `guide` opens `overview` when present and otherwise lists topics. The demo uses the
-YAML loader during the build and embeds the cards in `bin/textsize`. Edit
-the files in [guides/](guides/) and rebuild, or run
-`blood run -- guide <topic>` from the repository root to preview edits.
+```console
+$ greet hello --style loud Ada
+HELLO, Ada!
 
-Guide cards use Blood's Markdown ANSI renderer on terminals. Redirected
-output stays Markdown. Set `NO_COLOR=1` for Markdown on a terminal too.
-Applications that render guide cards themselves can call
-`clamp.render_guide(markdown, width, color)`.
+$ greet hello --help
+Greet someone by name.
 
-### Help and command organization
+Usage: greet hello [OPTIONS] <NAME>
 
-The same command definition drives parsing, help, and shell completion. Help
-and errors use color on their respective terminals and honor `NO_COLOR` and
-`TERM=dumb`. The root help page shows the app's docs link and version. Use
-`-- help` to pass the literal word `help` as a root
-operand.
+Arguments:
+  <NAME>  Who to greet
 
-In the demo, `bytes` and `words` share a positional-only argument struct.
-`stats` has its own struct with `--format`. Its `OutputFormat` enum
-derives `cli.Value`, so Blood validates `text` and `json` and offers both
-in help and completion.
+Options:
+  -s, --style <STYLE>  How to say it [default: plain] [possible values: plain, loud]
+  -h, --help           Print help
 
-For nested commands, make a parent variant carry another derived command enum.
-The demo's `Inspect(InspectCommand)` does this and reuses the existing
-`TextOperand` and `StatsArgs` types. Set `Example.command` to the full
-space-separated path to attach an example to that page. The demo uses
-`"inspect"` for group help and `"inspect stats"` for a child. Omit
-`command` for root help.
+Examples:
+  greet hello --style loud Ada
 
-Set `App.command_groups` to give a help page named sections. Each
-`clamp.CommandGroup { title, commands }` lists root commands by name or
-alias. Set `parent` to a space-separated path to group a subcommand's own
-children. Sections follow the configured order and commands keep their
-declaration order within each section. The first matching section wins, and
-ungrouped commands appear under `Commands`.
+$ greet hello --stlye loud Ada
+error: unexpected argument '--stlye' found
 
-Keep the operation in application code. [The measurement function](measure.blood)
-takes plain values, so a test or another interface can call it without parsing
-CLI flags. A future action layer can own typed inputs, outputs, and permission
-checks. Each interface can establish the caller's identity and pass it to that
-shared layer so the same policy applies regardless of how the request arrives.
+  tip: a similar argument exists: '--style'
 
-## Editors
+Usage: greet hello [OPTIONS] <NAME>
 
-In VS Code, open this directory and install the recommended
-[Blood extension](https://marketplace.visualstudio.com/items?itemName=legacycodehq.blood).
-The workspace selects Blood's built-in language server. Launch VS Code from a
-shell with Blood on `PATH` using `code .` if the app cannot find the compiler.
+For more information, try '--help'.
+```
 
-For Vim with [yegappan/lsp](https://github.com/yegappan/lsp), associate `*.blood`
-with the `blood` filetype and register `blood lsp` for that filetype. Use
-`package.blood` and `workspace.blood` as project root markers.
+## What you get
+
+- **One definition.** A type with `@derive(cli.Command)` supplies the parser,
+  the help text, and the completion candidates.
+  [Commands and arguments](docs/commands.md)
+- **Completion that follows the binary.** The Bash, Zsh, and Fish scripts ask
+  the installed program for its rules each time you press Tab. Add a command,
+  rebuild, and the script you already installed offers it.
+  [Shell completion](docs/completion.md)
+- **Offline guides.** Ship short Markdown pages inside your program. `guide`
+  styles them in a terminal and prints plain Markdown to a pipe.
+  [Guides](docs/guides.md)
+- **Organized help.** Put commands under named headings and attach examples to
+  the command they explain. [Help and version output](docs/help.md)
+- **Version with a commit.** Pass your build's commit and `--version` prints
+  `1.0.0+commit.a1b2c3d`.
+- **In-memory tests.** Run your whole CLI in a Blood test, with no built binary.
+  [Testing](docs/testing.md)
+
+Argument parsing, the base help text, and typo tips come from Blood's standard
+`std.cli`. clamp adds the live completion scripts, guides, command headings,
+examples, colored help, and commit metadata.
+
+## Install
+
+You need Blood 0.0.26 and Clang 16 or newer. In a Blood project, run this with
+the repository and a tag or full commit SHA in place of `OWNER/REPO@REF`:
+
+```sh
+blood pkg add github:OWNER/REPO@REF --path clamp --caps Env,Fs,Stdio
+```
+
+With a tag, this adds the following dependency to `package.blood`:
+
+```blood
+Dep { name: "clamp", source: .Git { url: "https://github.com/OWNER/REPO.git", tag: "REF", path: "clamp" }, caps: [.Env, .Fs, .Stdio] }
+```
+
+clamp uses `.Env` and `.Stdio` to read arguments and print. It needs `.Fs` for
+`clamp.load_guides`, which reads guide files from disk.
+
+## Comparison
+
+These libraries target Go, Rust, and Python, so they aren't direct alternatives
+in a Blood program. The table shows how clamp's features line up with theirs.
+It was checked in December 2026 against the versions listed.
+
+| Library | Commands defined by | Shell completion | Named headings for commands | Examples in help | Typo tips |
+| --- | --- | --- | --- | --- | --- |
+| **clamp** (Blood) | Derived types | Bash, Zsh, Fish; asks the program | Yes | Per-command list | Commands and options |
+| [cobra] 1.10 (Go) | `Command` values and flag calls | Bash, Zsh, Fish, PowerShell; asks the program | Yes | Per-command text | Commands |
+| [kong] 1.17 (Go) | Tagged structs | Separate packages, such as [kong-completion] | Yes | Free text | Commands and options |
+| [clap] 4.6 (Rust) | Derived types or a builder | [clap_complete]: static scripts for five shells; asking the program is [unstable][clap-dynamic] | One heading for all | Free text | Commands and options |
+| [argh] 0.1 (Rust) | Derived types | [argh_complete]: static scripts for Bash, Zsh, Fish, Nushell | No | Per-command list | Optional feature |
+| [usage-rs] 7.8 (Rust) | Derived types | [Six shells][usage-completion]; asks the program | Yes | Per-command list | Commands and options |
+| [argparse] (Python 3.15) | Builder calls | Separate packages, such as [argcomplete] | One heading for all | Free text | Commands and choices |
+| [click] 8.5 (Python) | Decorated functions | [Bash, Zsh, Fish, PowerShell][click-completion]; asks the program | No; one `Commands` list | Free text | Commands and options |
+
+Where the others match or go further:
+
+- cobra, click, and usage-rs also complete by asking the program, so their
+  installed scripts pick up new commands too.
+- cobra, clap, click, and usage-rs support PowerShell. clamp doesn't.
+- cobra, click, and usage-rs let you compute completion values in your own
+  code. clamp completes the names and values in your types, or a file name.
+- cobra generates man pages. clap does with `clap_mangen`, and usage-rs does
+  with the `usage` command. clamp doesn't.
+- kong and usage-rs can read settings from configuration files, and cobra pairs
+  with viper to do it. clamp reads only arguments and environment variables.
+- Six of the seven have a version flag that prints any string you give it, so a
+  commit fits there too. argh leaves the flag to you.
+
+Guides are clamp's clearest difference. None of the seven documents a built-in
+command for Markdown guide pages. cobra comes closest: a command with no action
+becomes an "additional help topic" with plain text.
+
+### Performance
+
+[demo/bench](demo/bench) has the same program written with all eight libraries
+and the script that measures them.
+
+<!-- BENCH -->
+
+## More
+
+- [Commands and arguments](docs/commands.md)
+- [Help and version output](docs/help.md)
+- [Shell completion](docs/completion.md)
+- [Guides](docs/guides.md)
+- [Testing](docs/testing.md)
+- [Working on clamp](docs/development.md)
+- [demo/](demo/main.blood): a short program in one file
+- [examples/textsize/](examples/textsize/README.md): a complete application
+- [Teaser video](demo/video/)
+
+[cobra]: https://pkg.go.dev/github.com/spf13/cobra
+[kong]: https://github.com/alecthomas/kong
+[kong-completion]: https://github.com/jotaen/kong-completion
+[clap]: https://docs.rs/clap/latest/clap/
+[clap_complete]: https://docs.rs/clap_complete/latest/clap_complete/
+[clap-dynamic]: https://docs.rs/clap_complete/latest/clap_complete/env/index.html
+[argh]: https://github.com/google/argh
+[argh_complete]: https://docs.rs/argh_complete/latest/argh_complete/
+[usage-rs]: https://usage.jdx.dev/rust/
+[usage-completion]: https://usage.jdx.dev/rust/completions
+[argparse]: https://docs.python.org/3/library/argparse.html
+[argcomplete]: https://pypi.org/project/argcomplete/
+[click]: https://click.palletsprojects.com/en/stable/
+[click-completion]: https://click.palletsprojects.com/en/stable/shell-completion/
