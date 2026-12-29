@@ -28,6 +28,9 @@ fpath=(~/.zfunc $fpath)
 autoload -Uz compinit && compinit
 ```
 
+Zsh loads this file by its name, so keep the leading underscore. Running
+`source` on the script doesn't work in Zsh.
+
 Fish:
 
 ```sh
@@ -36,6 +39,9 @@ ship completion fish > ~/.config/fish/completions/ship.fish
 ```
 
 Open a new shell afterward.
+
+The program itself only prints the script. If you publish a CLI, include these
+steps in its own README or in a [guide](guides.md).
 
 ## How it stays current
 
