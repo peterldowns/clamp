@@ -1,29 +1,22 @@
 namespace textsize
 
-/// The operation takes plain Blood values and can be called by any interface.
-pub fn measure(text: str, bytes: bool) -> u64 {
+/// The operation takes plain Blood values and can be called by any interface. `needs { std.Log }`
+/// leaves it to the caller where log lines go and how they look.
+pub fn measure(text: str, bytes: bool) -> u64 needs { std.Log } {
     if bytes {
-        return text.len()
+        let count = text.len()
+        std.Log.info("measured text", [.Uint("bytes", count)])
+        return count
     }
-
-    let count: u64 = 0
-    for _ in text.chars() {
-        count += 1
-    }
+    let count = code_points(text)
+    std.Log.info("measured text", [.Uint("code_points", count)])
     count
 }
 
 /// Count nonempty runs of characters separated by Unicode whitespace.
-pub fn count_words(text: str) -> u64 {
-    let count: u64 = 0
-    let in_word = false
-    for ch in text.chars() {
-        let whitespace = std.text.is_whitespace(ch)
-        if !whitespace && !in_word {
-            count += 1
-        }
-        in_word = !whitespace
-    }
+pub fn count_words(text: str) -> u64 needs { std.Log } {
+    let count = words(text)
+    std.Log.info("measured text", [.Uint("words", count)])
     count
 }
 
@@ -34,10 +27,31 @@ pub struct Stats {
     words: u64,
 }
 
-pub fn stats(text: str) -> Stats {
-    Stats {
-        bytes: measure(text, true),
-        code_points: measure(text, false),
-        words: count_words(text),
+pub fn stats(text: str) -> Stats needs { std.Log } {
+    let counts = Stats { bytes: text.len(), code_points: code_points(text), words: words(text) }
+    std.Log.info("measured text", [
+        .Uint("bytes", counts.bytes), .Uint("code_points", counts.code_points), .Uint("words", counts.words),
+    ])
+    counts
+}
+
+priv fn code_points(text: str) -> u64 {
+    let count: u64 = 0
+    for _ in text.chars() {
+        count += 1
     }
+    count
+}
+
+priv fn words(text: str) -> u64 {
+    let count: u64 = 0
+    let in_word = false
+    for ch in text.chars() {
+        let whitespace = std.text.is_whitespace(ch)
+        if !whitespace && !in_word {
+            count += 1
+        }
+        in_word = !whitespace
+    }
+    count
 }

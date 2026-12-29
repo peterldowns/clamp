@@ -26,6 +26,16 @@ expect '{"bytes":10,"code_points":6,"words":2}' ./bin/textsize stats --format js
 expect 3 ./bin/textsize inspect words 'one two three'
 expect '{"bytes":10,"code_points":6,"words":2}' ./bin/textsize inspect stats --format json 'café 🩸'
 expect 4 ./bin/textsize -- help
+# Log lines go to stderr in the chosen format, whichever side of the command the options are on.
+expect 'Bytes: 10
+Code points: 6
+Words: 2' ./bin/textsize --log-level info --log-format json stats 'café 🩸' 2> "$tmp/log"
+grep -Fq '"msg":"measured text","fields":{"bytes":10,"code_points":6,"words":2}' "$tmp/log"
+expect 10 ./bin/textsize bytes 'café 🩸' --log-level info 2> "$tmp/log"
+grep -Fq 'INFO  measured text bytes=10' "$tmp/log"
+expect 6 ./bin/textsize 'café 🩸' 2> "$tmp/log"
+[ ! -s "$tmp/log" ]
+
 if commit=$(git rev-parse --short=12 HEAD 2>/dev/null); then
     if [ -n "$(git status --porcelain)" ]; then
         commit="$commit.dirty"
@@ -98,6 +108,7 @@ status=0
 [ "$status" -eq 2 ]
 [ ! -s "$tmp/stdout" ]
 grep -Fq -- '--unknown' "$tmp/stderr"
+if grep -Fq 'tip:' "$tmp/stderr"; then exit 1; fi
 
 status=0
 ./bin/textsize stats --format invalid 'hi' > "$tmp/stdout" 2> "$tmp/stderr" || status=$?
@@ -137,11 +148,19 @@ __clamp_textsize
 COMP_WORDS=(./bin/textsize inspect -)
 COMP_CWORD=2
 __clamp_textsize
-[[ "${COMPREPLY[*]}" == "-h --help" ]] || exit 1
+[[ "${COMPREPLY[*]}" == "--log-level --log-format -h --help" ]] || exit 1
 COMP_WORDS=(./bin/textsize inspect --)
 COMP_CWORD=2
 __clamp_textsize
-[[ "${COMPREPLY[*]}" == --help ]] || exit 1
+[[ "${COMPREPLY[*]}" == "--log-level --log-format --help" ]] || exit 1
+COMP_WORDS=(./bin/textsize --log-format json st)
+COMP_CWORD=3
+__clamp_textsize
+[[ "${COMPREPLY[*]}" == stats ]] || exit 1
+COMP_WORDS=(./bin/textsize completion zsh --log-format j)
+COMP_CWORD=4
+__clamp_textsize
+[[ "${COMPREPLY[*]}" == json ]] || exit 1
 COMP_WORDS=(./bin/textsize inspect stats --format j)
 COMP_CWORD=4
 __clamp_textsize

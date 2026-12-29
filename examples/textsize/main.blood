@@ -38,7 +38,6 @@ pub enum InspectCommand {
     Stats(StatsArgs),
 }
 
-/// Measure text in code points, UTF-8 bytes, or words.
 @derive(cli.Command)
 pub enum Command {
     @cli.Command(root: true)
@@ -53,7 +52,25 @@ pub enum Command {
     Inspect(InspectCommand),
 }
 
-pub fn main() -> u8 needs { std.sys.Env, std.sys.Stdio, std.sys.Fs } {
+@derive(Copy, cli.Value)
+pub enum LogLevel { Debug, Info, Warn, Error }
+
+@derive(Copy, cli.Value)
+pub enum LogFormat { Text, Json }
+
+/// Measure text in code points, UTF-8 bytes, or words.
+///
+/// The options here work with every command, before or after its name.
+@derive(cli.Command)
+pub struct Invocation {
+    @cli.Command(section: "Logging", default: "warn", help: "Lowest level to log to stderr")
+    log_level: LogLevel,
+    @cli.Command(section: "Logging", default: "text", help: "Format of each log line")
+    log_format: LogFormat,
+    command: Command,
+}
+
+pub fn main() -> u8 needs { std.sys.Env, std.sys.Stdio, std.sys.Fs, std.sys.Clock } {
     let guides = clamp.load_guides("guides") catch {
         err => {
             std.sys.Stdio.eprintln("error: ${err.path}: ${err.message}")
@@ -63,8 +80,27 @@ pub fn main() -> u8 needs { std.sys.Env, std.sys.Stdio, std.sys.Fs } {
     run("", "README.md", move guides)
 }
 
-pub fn run(commit: str, docs_url: str, move guides: Vec<clamp.GuideTopic> = []) -> u8 needs { std.sys.Env, std.sys.Stdio } {
-    clamp.run<Command>(app(commit, docs_url, move guides), dispatch)
+pub fn run(commit: str, docs_url: str, move guides: Vec<clamp.GuideTopic> = []) -> u8 needs { std.sys.Env, std.sys.Stdio, std.sys.Clock } {
+    clamp.run<Invocation>(app(commit, docs_url, move guides), |invocation| {
+        provide { std.Log.Null, log.Stderr(log_config(invocation)) } { dispatch(invocation.command) }
+    })
+}
+
+/// The parsed options pick the logger once, here. Everything below asks for `std.Log` and never
+/// sees the options.
+priv fn log_config(invocation: Invocation) -> log.Stderr.Config {
+    log.Stderr.Config {
+        format: match invocation.log_format {
+            LogFormat.Text => .Text,
+            LogFormat.Json => .Json,
+        },
+        min_level: match invocation.log_level {
+            LogLevel.Debug => .Debug,
+            LogLevel.Info => .Info,
+            LogLevel.Warn => .Warn,
+            LogLevel.Error => .Error,
+        },
+    }
 }
 
 /// The help text, examples and guides, apart from `run` so a test can check their command names.
@@ -155,7 +191,7 @@ pub fn installed_docs_url() -> str needs { std.sys.Process } {
     }
 }
 
-priv fn dispatch(command: Command) -> u8 needs { std.sys.Stdio } {
+priv fn dispatch(command: Command) -> u8 needs { std.sys.Stdio, std.Log } {
     let output = match command {
         Command.Measure(options) => "${measure(options.text, options.bytes)}",
         Command.Bytes(options) => "${measure(options.text, true)}",
@@ -165,13 +201,17 @@ priv fn dispatch(command: Command) -> u8 needs { std.sys.Stdio } {
     }
     try {
         std.sys.Stdio.write_out("$output\n")?
+        std.Log.debug("wrote result", [.Uint("bytes", output.len() + 1)])
         0
     } catch {
-        std.sys.IoError { .. } => 1,
+        std.sys.IoError { .. } => {
+            std.Log.error("could not write result")
+            1
+        },
     }
 }
 
-priv fn inspect_output(command: InspectCommand) -> str {
+priv fn inspect_output(command: InspectCommand) -> str needs { std.Log } {
     match command {
         InspectCommand.Words(options) => "${count_words(options.text)}",
         InspectCommand.Stats(options) => format_stats(stats(options.text), options.format),

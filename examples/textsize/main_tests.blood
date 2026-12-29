@@ -1,13 +1,17 @@
 namespace textsize
 
 test "counts code points by default and bytes on request" {
-    assert measure("café 🩸", false) == 6
-    assert measure("café 🩸", true) == 10
+    provide { std.Log.Null } {
+        assert measure("café 🩸", false) == 6
+        assert measure("café 🩸", true) == 10
+    }
 }
 
 test "empty text measures zero" {
-    assert measure("", false) == 0
-    assert measure("", true) == 0
+    provide { std.Log.Null } {
+        assert measure("", false) == 0
+        assert measure("", true) == 0
+    }
 }
 
 test "parses the byte flag and positional text" {
@@ -17,12 +21,14 @@ test "parses the byte flag and positional text" {
 }
 
 test "counts words across Unicode whitespace" {
-    assert count_words("  café\u{2003}tea\n\n") == 2
-    assert count_words("\u{2003}\t") == 0
+    provide { std.Log.Null } {
+        assert count_words("  café\u{2003}tea\n\n") == 2
+        assert count_words("\u{2003}\t") == 0
+    }
 }
 
 test "textsize runs a nested command through clamp" {
-    provide { std.sys.Env.Test, std.sys.Stdio.Capture } {
+    provide { std.sys.Env.Test, std.sys.Stdio.Capture, std.sys.Clock.Fixed } {
         for arg in ["inspect", "stats", "--format", "json", "café 🩸"] {
             std.sys.Env.Test.push_arg(arg)
         }
@@ -33,7 +39,7 @@ test "textsize runs a nested command through clamp" {
 }
 
 test "textsize supplies its own examples for root and inspect help" {
-    provide { std.sys.Env.Test, std.sys.Stdio.Capture } {
+    provide { std.sys.Env.Test, std.sys.Stdio.Capture, std.sys.Clock.Fixed } {
         std.sys.Env.Test.push_arg("help")
         assert run("testrev", "https://example.test/textsize") == 0
         let root = std.sys.Stdio.Capture.stdout_text()?
@@ -61,6 +67,56 @@ test "textsize supplies its own examples for root and inspect help" {
 
 test "examples and command groups name real commands" {
     let guides: Vec<clamp.GuideTopic> = [clamp.GuideTopic { topic: "overview", summary: "Start here.", markdown: "# Overview" }]
-    let stale = clamp.stale_references<Command>(app("testrev", "README.md", move guides))
+    let stale = clamp.stale_references<Invocation>(app("testrev", "README.md", move guides))
     std.r#test.assert_eq_str("stale references", std.text.join(stale, "\n"), "")
+}
+
+priv struct Ran { code: u8, out: str, err: str }
+
+priv fn ran(args: Vec<str>) -> Ran fails { std.Malformed } {
+    provide { std.sys.Env.Test, std.sys.Stdio.Capture, std.sys.Clock.Fixed } {
+        for arg in args { std.sys.Env.Test.push_arg(arg) }
+        let code = run("testrev", "README.md", [clamp.GuideTopic { topic: "overview", summary: "Start.", markdown: "# Overview" }])
+        Ran { code, out: std.sys.Stdio.Capture.stdout_text()?, err: std.sys.Stdio.Capture.stderr_text()? }
+    }
+}
+
+test "the log options work before and after any command and leave stdout alone" {
+    let lines: Vec<Vec<str>> = [
+        ["--log-level", "info", "--log-format", "json", "stats", "café 🩸"],
+        ["stats", "--log-level", "info", "--log-format", "json", "café 🩸"],
+        ["inspect", "stats", "café 🩸", "--log-format=json", "--log-level=info"],
+    ]
+    for args in lines {
+        let result = ran(args)?
+        assert result.code == 0
+        assert result.out == "Bytes: 10\nCode points: 6\nWords: 2\n"
+        let logged = result.err.trim().split("\n")
+        assert logged.len() == 1
+        assert logged[0].starts_with("{") && logged[0].ends_with("}")
+        assert logged[0].contains("measured text") && logged[0].contains("\"code_points\":6")
+    }
+}
+
+test "logging is quiet by default, and the level and format are checked" {
+    assert ran(["stats", "hi"])?.err == ""
+    for line in [["hi", "code_points=2"], ["bytes hi", "bytes=2"], ["words hi", "words=1"], ["inspect words hi", "words=1"]] {
+        let args: Vec<str> = ["--log-level", "info"]
+        for word in line[0].split(" ") { args.push(word.clone()) }
+        let logged = ran(args)?.err
+        assert logged.contains("measured text") && logged.contains(line[1])
+    }
+    let text = ran(["--log-level", "debug", "bytes", "hi"])?
+    assert text.err.contains("wrote result") && !text.err.contains("{")
+    let bad = ran(["--log-format", "xml", "bytes", "hi"])?
+    assert bad.code == 2
+    assert bad.err.contains("expected one of: text, json")
+}
+
+test "clamp's own commands accept the options every command shares" {
+    let plain = ran(["completion", "zsh"])?
+    assert ran(["--log-format", "json", "completion", "zsh"])?.out == plain.out
+    assert ran(["completion", "zsh", "--log-format", "json"])?.out == plain.out
+    assert ran(["--log-level", "debug", "guide", "overview"])?.out.contains("# Overview")
+    assert ran(["completion", "--help"])?.out.contains("--log-format")
 }
