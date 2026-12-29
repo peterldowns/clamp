@@ -133,7 +133,7 @@ pub fn run(commit: str, docs_url: str, move guides: Vec<clamp.GuideTopic> = []) 
     clamp.run<Command>(app, dispatch)
 }
 
-/// Find the project README relative to the demo executable.
+/// Find this example's README relative to the built executable.
 pub fn installed_docs_url() -> str needs { std.sys.Process } {
     try {
         let path = std.sys.Process.self_path()?

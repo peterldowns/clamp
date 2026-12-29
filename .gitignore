@@ -1,4 +1,4 @@
-/bin/
+/examples/*/bin/
 .blood/
 *.exe
 *.dll
@@ -7,5 +7,4 @@
 *.exp
 *.o
 *.obj
-/textsize
-/release_main.blood
+/examples/textsize/release_main.blood

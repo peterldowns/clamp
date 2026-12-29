@@ -1,16 +1,16 @@
 [env]
-_.path = ['./bin']
+_.path = ['./examples/textsize/bin']
 REPO_ROOT = "{{config_root}}"
 
 [tasks.build]
-description = "Build the textsize executable"
-run = "sh scripts/build.sh"
+description = "Build the textsize example"
+run = "sh examples/textsize/scripts/build.sh"
 
 [tasks.test]
-description = "Run the Blood tests and check the built CLI"
+description = "Run every package's Blood tests and check the built textsize example"
 depends = ["build"]
-run = ["blood test", "sh scripts/test-cli.sh"]
+run = ["blood test", "sh examples/textsize/scripts/test-cli.sh"]
 
 [tasks.lint]
-description = "Lint the Blood package"
+description = "Lint every package"
 run = "blood lint"
