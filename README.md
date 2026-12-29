@@ -138,14 +138,15 @@ Five models used the [demo program](demo/main.blood) with no other documentation
 and reviewed how easy it is to figure out. Each ran once. The
 [prompt, script, and full reviews](demo/reviews/) are in the repository.
 
-> The offline guides give precise counting rules and a copyable JSON example.
+> Short, consistent help at every level points directly to offline guides with
+> runnable examples, so I never needed outside documentation.
 >
-> GPT-6.2 Sol, on what works best
+> Claude Opus 5.6, on what works best
 
-> The built-in `guide` subcommand combined with explicit defaults and possible
-> values in `--help` makes core usage and semantics immediately clear.
+> Specific usage, valid-value lists, and typo suggestions made recovery from
+> mistakes straightforward.
 >
-> Gemini 4 Neon, on what works best
+> Kimi K3.1 Pro, on what works best
 
 ## Comparison
 
