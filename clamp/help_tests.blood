@@ -35,6 +35,15 @@ priv enum HintCommand {
     Repair(HintArgs),
 }
 
+/// Measure one thing.
+@derive(cli.Command)
+priv struct OperandArgs {
+    @cli.Command(short: "v", help: "Say more")
+    verbose: bool,
+    @cli.Command(positional: true, help: "Thing to measure")
+    thing: str,
+}
+
 priv fn hint_app() -> App {
     App {
         name: "sh",
@@ -45,6 +54,115 @@ priv fn hint_app() -> App {
             Example { command: "completion", invocation: "sh completion zsh", description: "Print the Zsh script." },
             Example { command: "guide", invocation: "sh guide overview" },
         ],
+    }
+}
+
+priv fn hint(args: [str]) -> Invocation
+    needs { std.sys.Env.TestControl, std.sys.Env, std.sys.Stdio.CaptureControl, std.sys.Stdio }
+    fails { std.Malformed } {
+    invoke<HintCommand>(hint_app(), args, |_| { 0 })?
+}
+
+test "a command's help matches std.cli at every tier" {
+    provide { std.sys.Env.Test, std.sys.Stdio.Capture } {
+        let spec = cli.describe<HintCommand>("sh")
+        let .Some(copy) = spec.find_child(cli.ROOT_CMD, "copy") else { assert false; return }
+        for (flag, level) in [("-h", cli.HelpLevel.Short), ("--help", cli.HelpLevel.Long), ("--help-all", cli.HelpLevel.All)] {
+            assert hint(["copy", flag.clone()])?.out == cli.help(spec, copy, level)
+        }
+        let short = hint(["copy", "-h"])?.out
+        assert short.contains("Input:\n  -m, --manifest <FILE>")
+        assert !short.contains("--timeout") && !short.contains("--chaos")
+        let long = hint(["copy", "--help"])?.out
+        assert long.contains("--timeout <TIMEOUT>  Seconds to wait. [default: 30]")
+        assert !long.contains("--chaos")
+        assert hint(["help", "copy"])?.out == long
+        assert hint(["copy", "--help-all"])?.out.contains("--chaos")
+    }
+}
+
+test "color bolds section headings and dims only the header and example descriptions" {
+    provide { std.sys.Env.Test, std.sys.Stdio.Capture } {
+        std.sys.Stdio.Capture.set_tty(true)
+        let copy = hint(["copy", "--help"])?.out
+        assert copy.contains("\u{1b}[1mInput:\u{1b}[0m\n")
+        assert copy.contains("\u{1b}[1mOutput:\u{1b}[0m\n")
+        assert !copy.contains("\u{1b}[2m")
+        assert hint(["completion", "--help"])?.out.contains("\n\u{1b}[2m    Print the Zsh script.\u{1b}[0m\n")
+    }
+}
+
+test "a program without subcommands shows its operands and clamp's commands as separate forms" {
+    provide { std.sys.Env.Test, std.sys.Stdio.Capture } {
+        let app = App { name: "size", version: "1.0.0" }
+        let root = invoke<OperandArgs>(app, ["--help"], |_| { 0 })?
+        assert root.out.starts_with("Version: 1.0.0\n\nMeasure one thing.\n\n")
+        assert root.out.contains("Usage: size [OPTIONS] <THING>\n       size <COMMAND>\n")
+        assert root.out.contains("Arguments:\n  <THING>  Thing to measure\n")
+        assert invoke<OperandArgs>(app, ["help"], |_| { 0 })?.out == root.out
+        assert invoke<OperandArgs>(app, ["-v", "box"], |args| { if args.verbose && args.thing == "box" { 5 } else { 1 } })?.code == 5
+
+        app.show_completion = false
+        let bare = invoke<OperandArgs>(app, ["--help"], |_| { 0 })?
+        assert bare.out.contains("Usage: size [OPTIONS] <THING>\n\n")
+    }
+}
+
+test "completion and guide help use the shared help page at every tier" {
+    provide { std.sys.Env.Test, std.sys.Stdio.Capture } {
+        let completion = hint(["help", "completion"])?
+        assert completion.code == 0
+        assert completion.out.starts_with("Generate a shell completion script.\n\nUsage: sh completion <SHELL>\n")
+        assert completion.out.contains("[possible values: bash, zsh, fish]")
+        assert completion.out.contains("\nInstall:\n\nBash:\n  sh completion bash > ")
+        assert completion.out.ends_with("\nExamples:\n  sh completion zsh\n    Print the Zsh script.\n")
+
+        let guide = hint(["help", "guide"])?
+        assert guide.code == 0
+        assert guide.out.contains("Usage: sh guide [TOPIC]\n")
+        assert guide.out.ends_with("\nExamples:\n  sh guide overview\n")
+
+        for flag in ["-h", "--help", "--help-all"] {
+            assert hint(["completion", flag.clone()])?.out == completion.out
+            assert hint(["completion", "bash", flag.clone()])?.out == completion.out
+            assert hint(["guide", flag.clone()])?.out == guide.out
+            assert hint(["guide", "overview", flag.clone()])?.out == guide.out
+        }
+
+        let app = hint_app()
+        app.show_completion = false
+        assert invoke<HintCommand>(app, ["completion", "--help"], |_| { 0 })?.out == completion.out
+    }
+}
+
+test "std.cli words the errors from completion and guide" {
+    provide { std.sys.Env.Test, std.sys.Stdio.Capture } {
+        let hint_line = "\n\nFor more information, try '--help'.\n"
+        let missing = hint(["completion"])?
+        assert missing.code == 2
+        assert missing.out == ""
+        assert missing.err == "error: the following required arguments were not provided:\n  <SHELL>\n\nUsage: sh completion <SHELL>$hint_line"
+        let shell = hint(["completion", "tcsh"])?
+        assert shell.code == 2
+        assert shell.err == "error: invalid value 'tcsh' for '<SHELL>': expected one of: bash, zsh, fish\n\nUsage: sh completion <SHELL>$hint_line"
+        let topic = hint(["guide", "nope"])?
+        assert topic.code == 2
+        assert topic.out == ""
+        assert topic.err == "error: invalid value 'nope' for '[TOPIC]': expected one of: list, overview\n\nUsage: sh guide [TOPIC]$hint_line"
+        let extra = hint(["guide", "overview", "more"])?
+        assert extra.code == 2
+        assert extra.err.starts_with("error: unexpected argument 'more' found\n\nUsage: sh guide [TOPIC]")
+    }
+}
+
+test "guide help names the topic it opens by default" {
+    provide { std.sys.Env.Test, std.sys.Stdio.Capture } {
+        assert hint(["guide", "--help"])?.out.contains("[default: overview]")
+        assert hint(["guide"])?.out == hint(["guide", "overview"])?.out
+        let app = hint_app()
+        app.guides = [GuideTopic { topic: "usage", summary: "Use it.", markdown: "# Use\n" }]
+        assert invoke<HintCommand>(app, ["guide", "--help"], |_| { 0 })?.out.contains("[default: list]")
+        assert invoke<HintCommand>(app, ["guide"], |_| { 0 })?.out == invoke<HintCommand>(app, ["guide", "list"], |_| { 0 })?.out
     }
 }
 

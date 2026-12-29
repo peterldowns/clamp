@@ -107,8 +107,8 @@ grep -Fq 'expected one of: text, json' "$tmp/stderr"
 
 for shell in bash zsh fish; do
     ./bin/textsize completion "$shell" > "$tmp/$shell"
-    ./bin/textsize --completions "$shell" > "$tmp/legacy"
-    cmp "$tmp/$shell" "$tmp/legacy"
+    ./bin/textsize --completions "$shell" > "$tmp/$shell-flag"
+    cmp "$tmp/$shell" "$tmp/$shell-flag"
     grep -Fq "__complete $shell" "$tmp/$shell"
     if grep -Eq 'stats|inspect|json|--format' "$tmp/$shell"; then
         printf 'bootstrap script for %s contains application candidates\n' "$shell" >&2

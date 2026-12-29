@@ -14,13 +14,30 @@ priv struct CompletionArgs {
 }
 
 priv fn completion_spec(app: App, move spec: cli.Spec) -> cli.Spec {
-    if spec.find_child(cli.ROOT_CMD, "completion") is .Some(command) {
-        if !app.show_completion { cli.hide(mut spec, command) }
-    } else if app.show_completion {
-        let command = cli.sub(mut spec, cli.ROOT_CMD, "completion", "Generate a shell completion script.")
-        cli.Command.spec<CompletionArgs>(mut spec, command)
+    if app.show_completion {
+        let _ = completion_command(mut spec)
+    } else if spec.find_child(cli.ROOT_CMD, "completion") is .Some(command) {
+        cli.hide(mut spec, command)
     }
     spec
+}
+
+/// Find the `completion` command, adding it when the spec has none.
+priv fn completion_command(mut spec: cli.Spec) -> cli.CmdId {
+    if spec.find_child(cli.ROOT_CMD, "completion") is .Some(command) { return command }
+    let command = cli.sub(mut spec, cli.ROOT_CMD, "completion", "Generate a shell completion script.")
+    cli.Command.spec<CompletionArgs>(mut spec, command)
+    command
+}
+
+priv fn run_completion(app: App, spec: cli.Spec, args: [std.bytes.Bytes]) -> u8 needs { std.sys.Env, std.sys.Stdio } {
+    let request: CompletionArgs = try {
+        let matches = cli.matches_bytes(spec.clone(), args)?
+        cli.Command.decode<CompletionArgs>(matches, cli.chosen(matches, cli.ROOT_CMD))?
+    } catch {
+        usage => return report_builtin(app, spec, usage),
+    }
+    install_completion(spec, request.shell.to_cli())
 }
 
 priv fn live_completion(spec: cli.Spec, shell: cli.Shell) -> str {
@@ -108,11 +125,15 @@ priv fn completion_shell(word: std.bytes.Bytes) -> Option<cli.Shell> {
     } catch {
         std.Malformed { .. } | cli.ValueError { .. } => return .None,
     }
-    .Some(match parsed {
+    .Some(parsed.to_cli())
+}
+
+priv fn CompletionShell.to_cli(shell: CompletionShell) -> cli.Shell {
+    match shell {
         CompletionShell.Bash => cli.Shell.Bash,
         CompletionShell.Zsh => cli.Shell.Zsh,
         CompletionShell.Fish => cli.Shell.Fish,
-    })
+    }
 }
 
 // std.cli's rules pick their own shell options: compopt turns on file name quoting or turns off

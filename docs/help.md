@@ -79,6 +79,7 @@ your commands, it prints them ungrouped under `Commands`.
 
 An `Example` shows on one help page. Leave out `command` for root help, or set it
 to the full path of a command, such as `"logs show"`. `description` is optional.
+Examples work on `completion` and `guide` too.
 
 ## Version
 
@@ -93,4 +94,5 @@ textsize example writes it into a generated entry point with
 ## Color
 
 Help and errors use color when they print to a terminal. Setting `NO_COLOR`
-to any non-empty value, or `TERM` to `dumb`, turns it off.
+to any non-empty value, or `TERM` to `dumb`, turns it off. Headings are bold,
+including the ones from `section` and `command_groups`.

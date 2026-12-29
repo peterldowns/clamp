@@ -113,7 +113,7 @@ test "guide discovery is optional and uses configured topics" {
         assert !help.out.contains("Docs: ")
         assert !help.out.contains("Version: ")
         assert help.out.contains("Usage: fixture guide [TOPIC]")
-        assert help.out.contains("list, overview, formats")
+        assert std.text.join(std.text.split_whitespace(help.out), " ").contains("[possible values: list, overview, formats]")
         assert help.out.contains("fixture guide formats")
         assert invoke<FixtureCommand>(app, ["help", "guide"], fixture_dispatch)?.out == help.out
 
@@ -132,8 +132,8 @@ test "guide usage errors go to stderr" {
         let missing = invoke<FixtureCommand>(app, ["guide", "missing"], fixture_dispatch)?
         assert missing.code == 2
         assert missing.out == ""
-        assert missing.err.contains("unknown guide topic 'missing'")
-        assert missing.err.contains("fixture guide list")
+        assert missing.err.contains("invalid value 'missing'")
+        assert missing.err.contains("expected one of: list, overview, formats")
 
         let extra = invoke<FixtureCommand>(app, ["guide", "formats", "extra"], fixture_dispatch)?
         assert extra.code == 2

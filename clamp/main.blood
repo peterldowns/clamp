@@ -38,32 +38,28 @@ pub fn run<T: cli.Command>(app: App, dispatch: |T| -> u8 fails E) -> u8 needs { 
     let spec = cli.with_version(cli.describe<T>(app.name), app.version_string())
     let args = std.os.args_bytes()
     if args.is_empty() && app.help_on_empty {
-        return show_root_help(app, move spec, .Long)
+        return show_root_help<T>(app, move spec, .Long)
     }
     if !args.is_empty() && std.bytes.eq(args[0].view_of(), b"help") {
         if args.len() == 1 {
-            return show_root_help(app, move spec, .Long)
+            return show_root_help<T>(app, move spec, .Long)
         }
-        if args.len() == 2 && std.bytes.eq(args[1].view_of(), b"completion") {
-            return completion_help(spec)
+        let listed = if std.bytes.eq(args[1].view_of(), b"completion") {
+            builtin_spec(app, spec.command_name(cli.ROOT_CMD))
+        } else {
+            presentation_spec<T>(app, move spec)
         }
-        return help_path(app, guide_spec(app, move spec), args.view_of()[1..])
+        return help_path(app, listed, args.view_of()[1..])
     }
     if !app.guides.is_empty() && !args.is_empty() && std.bytes.eq(args[0].view_of(), b"guide") {
-        return run_guide(app, move spec, args.view_of()[1..])
+        return run_guide(app, builtin_spec(app, spec.command_name(cli.ROOT_CMD)), args)
     }
     if !args.is_empty() && std.bytes.eq(args[0].view_of(), b"completion") {
-        if args.len() == 2 && (std.bytes.eq(args[1].view_of(), b"--help") || std.bytes.eq(args[1].view_of(), b"-h")) {
-            return completion_help(spec)
-        }
-        if args.len() == 2 && completion_shell(args[1]) is .Some(shell) {
-            return install_completion(spec, shell)
-        }
-        return write_error("error: expected 'completion <bash|zsh|fish>'\n", 2)
+        return run_completion(app, builtin_spec(app, spec.command_name(cli.ROOT_CMD)), args)
     }
     if !args.is_empty() && std.bytes.eq(args[0].view_of(), b"__complete") {
         if args.len() == 2 && completion_shell(args[1]) is .Some(shell) {
-            return write_output(live_completion(presentation_spec(app, move spec), shell))
+            return write_output(live_completion(presentation_spec<T>(app, move spec), shell))
         }
         return 2
     }
@@ -88,21 +84,47 @@ priv fn help_path(app: App, spec: cli.Spec, path: [std.bytes.Bytes]) -> u8 needs
         }
         command = child
     }
-    show_help(app, spec, command)
+    print_help(app, spec, cli.usage(spec, command), cli.help(spec, command, .Long))
 }
 
-priv fn show_help(app: App, spec: cli.Spec, command: cli.CmdId) -> u8 needs { std.sys.Env, std.sys.Stdio } {
-    let text = cli.help(spec, command, .Long)
-    print_help(app, spec, cli.usage(spec, command), text)
-}
-
-priv fn show_root_help(app: App, move spec: cli.Spec, level: cli.HelpLevel) -> u8 needs { std.sys.Env, std.sys.Stdio } {
-    let listed = presentation_spec(app, move spec)
+priv fn show_root_help<T: cli.Command>(app: App, move spec: cli.Spec, level: cli.HelpLevel) -> u8 needs { std.sys.Env, std.sys.Stdio } {
+    let listed = presentation_spec<T>(app, move spec)
     print_help(app, listed, cli.usage(listed, cli.ROOT_CMD), cli.help(listed, cli.ROOT_CMD, level))
 }
 
-priv fn presentation_spec(app: App, move spec: cli.Spec) -> cli.Spec {
-    guide_spec(app, completion_spec(app, move spec))
+/// The command tree plus clamp's own commands, for help and completion.
+priv fn presentation_spec<T: cli.Command>(app: App, move spec: cli.Spec) -> cli.Spec {
+    guide_spec(app, completion_spec(app, operand_spec<T>(app, move spec)))
+}
+
+/// Without subcommands, `T` takes its operands at the root. Listing clamp's commands there would
+/// make std.cli print them as required after the operands. Describe `T` as the root's default
+/// action, so the usage shows the two forms on separate lines.
+priv fn operand_spec<T: cli.Command>(app: App, move spec: cli.Spec) -> cli.Spec {
+    if spec.cmds.len() > 1 || (!app.show_completion && app.guides.is_empty()) { return spec }
+    let header = cli.Command.header<T>()
+    let root = cli.root(spec.command_name(cli.ROOT_CMD).to_owned(), header.about.clone())
+    let listed = cli.with_after_help(cli.with_version(move root, spec.version), header.after_help)
+    let action = cli.default_sub(mut listed, cli.ROOT_CMD, "")
+    cli.Command.spec<T>(mut listed, action)
+    listed
+}
+
+/// Only the commands clamp runs itself. std.cli reads their arguments and words their errors, and
+/// `completion` keeps its help page when `show_completion` leaves it out of the app's own help.
+priv fn builtin_spec(app: App, name: str) -> cli.Spec {
+    let spec = cli.with_version(cli.root(name.clone(), ""), app.version_string())
+    let _ = completion_command(mut spec)
+    guide_spec(app, move spec)
+}
+
+priv fn report_builtin(app: App, spec: cli.Spec, usage: cli.Usage) -> u8 needs { std.sys.Env, std.sys.Stdio } {
+    match usage.kind {
+        cli.UsageKind.Help { .. } => print_help(app, spec, usage.usage, usage.message),
+        cli.UsageKind.Completion { shell } => install_completion(spec, shell),
+        cli.UsageKind.Error { .. } => write_error(usage.message, usage.code),
+        _ => write_output(usage.message),
+    }
 }
 
 priv fn report<T: cli.Command>(app: App, usage: cli.Usage) -> u8 needs { std.sys.Env, std.sys.Stdio } {
@@ -110,7 +132,7 @@ priv fn report<T: cli.Command>(app: App, usage: cli.Usage) -> u8 needs { std.sys
         cli.UsageKind.Help { level } => {
             let spec = cli.with_version(cli.describe<T>(app.name), app.version_string())
             if usage.usage == cli.usage(spec, cli.ROOT_CMD) {
-                return show_root_help(app, move spec, level)
+                return show_root_help<T>(app, move spec, level)
             }
             print_help(app, spec, usage.usage, usage.message)
         },
@@ -122,11 +144,15 @@ priv fn report<T: cli.Command>(app: App, usage: cli.Usage) -> u8 needs { std.sys
 
 priv fn print_help(app: App, spec: cli.Spec, usage: str, text: str) -> u8 needs { std.sys.Env, std.sys.Stdio } {
     let root_help = usage == cli.usage(spec, cli.ROOT_CMD)
-    let out = if root_help { help_header(app) } else { "" }
+    let color = use_color(1)
+    let out = if root_help { help_header(app, color) } else { "" }
     if grouped_help(app, spec, usage, text) is .Some(grouped) {
         out.push(grouped)
     } else {
         out.push(text)
+    }
+    if find_command(spec, "completion") is .Some(command) && cli.usage(spec, command) == usage {
+        out.push("\n${install_help(spec.command_name(cli.ROOT_CMD))}")
     }
     let started = false
     for example in app.examples {
@@ -138,31 +164,25 @@ priv fn print_help(app: App, spec: cli.Spec, usage: str, text: str) -> u8 needs 
         }
         out.push("  ${example.invocation}\n")
         if !example.description.is_empty() {
-            out.push("    ${example.description}\n")
+            out.push("${dim("    ${example.description}", color)}\n")
         }
     }
     if app.show_completion && root_help {
         out.push("\nShell completion: ${spec.command_name(cli.ROOT_CMD)} completion <bash|zsh|fish>\n")
     }
-    write_output(if use_color(1) { color_help(out) } else { out })
+    write_output(if color { color_help(out) } else { out })
 }
 
-priv fn help_header(app: App) -> str {
+priv fn help_header(app: App, color: bool) -> str {
     let out = ""
     if !app.docs_url.is_empty() {
-        out.push("Docs: ${app.docs_url}\n")
+        out.push("${dim("Docs: ${app.docs_url}", color)}\n")
     }
     if !app.version.is_empty() {
-        out.push("Version: ${app.version_string()}\n")
+        out.push("${dim("Version: ${app.version_string()}", color)}\n")
     }
     if !out.is_empty() { out.push("\n") }
     out
-}
-
-priv fn completion_help(spec: cli.Spec) -> u8 needs { std.sys.Env, std.sys.Stdio } {
-    let name = spec.command_name(cli.ROOT_CMD)
-    let out = "Generate a shell completion script.\n\nUsage: $name completion <bash|zsh|fish>\n\n${install_help(name)}"
-    write_output(if use_color(1) { color_help(out) } else { out })
 }
 
 priv fn install_completion(spec: cli.Spec, shell: cli.Shell) -> u8 needs { std.sys.Env, std.sys.Stdio } {
@@ -188,13 +208,16 @@ priv fn use_color(fd: i32) -> bool needs { std.sys.Env, std.sys.Stdio } {
         (std.sys.Env.var("TERM") ?? "") != "dumb"
 }
 
+priv fn dim(text: str, color: bool) -> str {
+    if color { "\u{1b}[2m$text\u{1b}[0m" } else { text.clone() }
+}
+
+/// Bold the headings, whether they come from std.cli, a `section`, or a CommandGroup.
 priv fn color_help(text: str) -> str {
     let lines = text.split("\n")
     let styled: Vec<str> = []
     for line in lines {
-        if line.starts_with("Docs: ") || line.starts_with("Version: ") || line.starts_with("    ") {
-            styled.push("\u{1b}[2m$line\u{1b}[0m")
-        } else if !line.starts_with(" ") && line.ends_with(":") {
+        if !line.starts_with(" ") && line.ends_with(":") {
             styled.push("\u{1b}[1m$line\u{1b}[0m")
         } else {
             styled.push(line.clone())

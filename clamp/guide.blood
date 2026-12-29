@@ -19,41 +19,38 @@ priv fn guide_spec(app: App, move spec: cli.Spec) -> cli.Spec {
         return spec
     }
     let id = cli.sub(mut spec, cli.ROOT_CMD, "guide", "Read the offline guides.")
-    let choices: Vec<str> = ["list"]
-    for guide in app.guides { choices.push(guide.topic.clone()) }
+    let choices = guide_choices(app)
+    let first: str = if choices.contains("overview") { "overview" } else { "list" }
     let _ = cli.arg(mut spec, id, "topic", .Maybe, cli.Attrs {
-        role: .Positional { value_name: "TOPIC", r#default: .None },
+        role: .Positional { value_name: "TOPIC", r#default: .Some(first) },
         help: "Topic to read, or list to show all topics",
         choices,
     })
     spec
 }
 
-priv fn run_guide(app: App, move spec: cli.Spec, args: [std.bytes.Bytes]) -> u8 needs { std.sys.Env, std.sys.Stdio } {
-    let program = spec.command_name(cli.ROOT_CMD).clone()
-    if args.len > 1 {
-        return write_error("error: expected '$program guide [TOPIC]'\n", 2)
-    }
-    let topic = if args.len == 0 {
-        "overview"
-    } else {
-        args[0].to_str() catch {
-            std.Malformed { .. } => return write_error("error: guide topics must be valid UTF-8\n", 2),
+priv fn guide_choices(app: App) -> Vec<str> {
+    let choices: Vec<str> = ["list"]
+    for guide in app.guides { choices.push(guide.topic.clone()) }
+    choices
+}
+
+priv fn run_guide(app: App, spec: cli.Spec, args: [std.bytes.Bytes]) -> u8 needs { std.sys.Env, std.sys.Stdio } {
+    try {
+        let matches = cli.matches_bytes(spec.clone(), args)?
+        let command = cli.chosen(matches, cli.ROOT_CMD)
+        let topic = std.text.join(cli.texts(matches, command, "topic"), " ")
+        if topic == "list" { return list_guides(app, spec.command_name(cli.ROOT_CMD)) }
+        for guide in app.guides {
+            if guide.topic == topic {
+                return write_output(render_guide(guide.markdown, 80, use_color(1)))
+            }
         }
+        let expected = "one of: ${std.text.join(guide_choices(app), ", ")}"
+        fail cli.invalid(matches, command, "topic", topic, expected, "")
+    } catch {
+        usage => report_builtin(app, spec, usage),
     }
-    if topic == "--help" || topic == "-h" || topic == "--help-all" {
-        let listed = guide_spec(app, move spec)
-        let .Some(command) = listed.find_child(cli.ROOT_CMD, "guide") else { return 2 }
-        return show_help(app, listed, command)
-    }
-    if topic == "list" { return list_guides(app, program) }
-    for guide in app.guides {
-        if guide.topic == topic {
-            return write_output(render_guide(guide.markdown, 80, use_color(1)))
-        }
-    }
-    if args.len == 0 { return list_guides(app, program) }
-    write_error("error: unknown guide topic '$topic'\nRun '$program guide list' to see available topics.\n", 2)
 }
 
 priv fn list_guides(app: App, program: str) -> u8 needs { std.sys.Env, std.sys.Stdio } {

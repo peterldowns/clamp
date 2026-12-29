@@ -110,7 +110,8 @@ Usage: ship <COMMAND>
 For more information, try '--help'.
 ```
 
-There is no tip for a misspelled value, a guide topic, or a name after `help`.
+A misspelled value or guide topic gets the list of valid ones instead. A name
+after `help` gets neither.
 A program with a `root: true` command that takes a positional argument reads a
 misspelled subcommand as that argument, so it gets no tip either.
 

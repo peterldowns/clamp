@@ -321,7 +321,7 @@ test "completion help and invalid requests stay off the dispatch path" {
         assert help.err == ""
         assert !help.out.contains("Docs: ")
         assert !help.out.contains("Version: ")
-        assert help.out.contains("fixture completion <bash|zsh|fish>")
+        assert help.out.contains("Usage: fixture completion <SHELL>\n")
         assert help.out.contains("\nBash:\n  fixture completion bash > ~/.fixture-completion.bash\n")
         assert help.out.contains("  fixture completion zsh > ~/.zfunc/_fixture\n")
         assert help.out.contains("  fixture completion fish > ~/.config/fish/completions/fixture.fish\n")
@@ -331,7 +331,8 @@ test "completion help and invalid requests stay off the dispatch path" {
         let invalid = fixture(["completion", "unknown"])?
         assert invalid.code == 2
         assert invalid.out == ""
-        assert invalid.err.contains("completion <bash|zsh|fish>")
+        assert invalid.err.contains("invalid value 'unknown'")
+        assert invalid.err.contains("Usage: fixture completion <SHELL>")
 
         let invalid_query = fixture(["__complete", "unknown"])?
         assert invalid_query.code == 2

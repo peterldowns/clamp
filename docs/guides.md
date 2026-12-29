@@ -26,8 +26,19 @@ ship guide topics (run ship guide <topic>, or ship guide --help):
 ```
 
 `ship guide` opens the topic named `overview`, or lists the topics if there isn't
-one. Topics appear in `ship guide --help` and in shell completion. Topic names
-must be unique, and `list` is taken.
+one. `ship guide --help` shows that default and every topic, and shell completion
+offers them. Topic names must be unique, and `list` is taken.
+
+A topic that doesn't exist gets the same kind of error as any other bad value:
+
+```console
+$ ship guide overviw
+error: invalid value 'overviw' for '[TOPIC]': expected one of: list, overview
+
+Usage: ship guide [TOPIC]
+
+For more information, try '--help'.
+```
 
 ## Output
 
