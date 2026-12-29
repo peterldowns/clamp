@@ -1,0 +1,6 @@
+Package {
+    name: "migrations"
+    version: "0.1.0"
+    entry: "migrations.main"
+    deps: [Dep { name: "yaml", source: .Blood }, Dep { name: "clamp", source: .Path { path: "../../clamp" }, caps: [.Env, .Fs, .Stdio] }]
+}

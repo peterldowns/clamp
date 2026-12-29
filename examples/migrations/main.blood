@@ -1,0 +1,111 @@
+namespace migrations
+
+/// Correct the record of which SQL migrations have been applied.
+@derive(cli.Command)
+pub struct Invocation {
+    options: Options,
+    command: Command,
+}
+
+/// Options that work with every command. Completion reads them too.
+@derive(cli.Command)
+pub struct Options {
+    @cli.Command(short: "m", env: "MIGRATIONS_DIR", value_name: "DIR", complete: "dirs", help: "Directory of *.sql migrations")
+    migrations: Option<str>,
+    @cli.Command(env: "MIGRATIONS_CONFIG", value_name: "FILE", complete: "files", help: "Configuration file")
+    configfile: Option<str>,
+}
+
+@derive(cli.Command)
+pub enum Command {
+    /// Edit migration records by hand.
+    @cli.Command(alias: "op")
+    Ops(Ops),
+}
+
+@derive(cli.Command)
+pub enum Ops {
+    /// Record migrations as applied without running them.
+    MarkApplied(Selection),
+    /// Remove the records of migrations.
+    MarkUnapplied(Selection),
+    /// Store a given checksum in a migration's record.
+    SetChecksum(SetChecksum),
+    /// Recompute checksums from the files.
+    RecalculateChecksum(Selection),
+}
+
+@derive(cli.Command)
+pub struct Selection {
+    @cli.Command(positional: true, value_name: "ID", complete: "none", help: "Migrations to change")
+    ids: Vec<str>,
+    @cli.Command(short: "i", complete: "none", help: "Migration to change; repeat for more")
+    id: Vec<str>,
+    @cli.Command(short: "a", conflicts: "ids id", help: "Change every migration")
+    all: bool,
+}
+
+@derive(cli.Command)
+pub struct SetChecksum {
+    @cli.Command(positional: true, value_name: "ID", complete: "none", help: "Migration to change")
+    target: Option<str>,
+    @cli.Command(positional: true, value_name: "CHECKSUM", complete: "none", help: "Checksum to store")
+    new_checksum: Option<str>,
+    @cli.Command(short: "i", complete: "none", help: "Migration to change")
+    id: Option<str>,
+    @cli.Command(short: "c", complete: "none", help: "Checksum to store")
+    checksum: Option<str>,
+}
+
+pub fn main() -> u8 needs { std.sys.Env, std.sys.Fs, std.sys.Stdio } fails { std.sys.IoError } {
+    run()?
+}
+
+pub fn run() -> u8 needs { std.sys.Env, std.sys.Fs, std.sys.Stdio } fails { std.sys.IoError } {
+    clamp.run_with_completion<Invocation>(app(), complete, dispatch)?
+}
+
+pub fn app() -> clamp.App {
+    clamp.App {
+        name: "migrations",
+        version: "0.1.0",
+        help_on_empty: true,
+        examples: [
+            clamp.Example { command: "ops mark-applied", invocation: "migrations ops mark-applied 0001_users 0002_teams" },
+            clamp.Example { command: "ops set-checksum", invocation: "migrations ops set-checksum 0001_users d41d8cd9" },
+        ],
+    }
+}
+
+/// Print what each command would change. A real program would update its database here.
+priv fn dispatch(invocation: Invocation) -> u8 needs { std.sys.Stdio } fails { std.sys.IoError } {
+    let Command.Ops(action) = invocation.command
+    match action {
+        Ops.MarkApplied(selection) => change("mark applied", selection)?,
+        Ops.MarkUnapplied(selection) => change("mark unapplied", selection)?,
+        Ops.RecalculateChecksum(selection) => change("recalculate checksum", selection)?,
+        Ops.SetChecksum(args) => {
+            let id = args.target ?? args.id ?? ""
+            let checksum = args.new_checksum ?? args.checksum ?? ""
+            if id.is_empty() || checksum.is_empty() {
+                return refuse("name a migration and a checksum")
+            }
+            std.sys.Stdio.write_out("set checksum: $id $checksum\n")?
+            0
+        },
+    }
+}
+
+priv fn change(action: str, selection: Selection) -> u8 needs { std.sys.Stdio } fails { std.sys.IoError } {
+    let ids = selection.ids.clone()
+    for id in selection.id { ids.push(id.clone()) }
+    if ids.is_empty() && !selection.all { return refuse("name a migration, or use --all") }
+    let what = if selection.all { "every migration" } else { std.text.join(ids, " ") }
+    std.sys.Stdio.write_out("$action: $what\n")?
+    0
+}
+
+priv fn refuse(message: str) -> u8 needs { std.sys.Stdio } {
+    std.sys.Stdio.eprintln("error: $message")
+    2
+}

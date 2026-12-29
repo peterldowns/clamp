@@ -1,0 +1,65 @@
+namespace migrations
+
+pub struct ConfigError { message: str }
+
+priv const CONFIG_NAME: str = ".migrations.yaml"
+
+/// The migrations directory from the options, which include their environment variables, or else
+/// from the configuration file.
+pub fn migrations_dir(options: Options) -> Option<str> needs { std.sys.Fs } fails { ConfigError, std.sys.IoError, std.Malformed } {
+    // A broken configuration file is an error even when an option names the directory.
+    let from_file = if config_path(options)? is .Some(path) { config_dir(std.sys.Fs.read_text(path)?)? } else { "" }
+    if options.migrations is .Some(dir) && !dir.is_empty() { return .Some(dir.clone()) }
+    if from_file.is_empty() { .None } else { .Some(from_file) }
+}
+
+/// `--configfile`, or a file named `.migrations.yaml` here or at the top of the Git repository.
+priv fn config_path(options: Options) -> Option<str> needs { std.sys.Fs } fails { std.sys.IoError } {
+    if options.configfile is .Some(path) && !path.is_empty() { return .Some(path.clone()) }
+    if is_file(CONFIG_NAME) { return .Some(CONFIG_NAME) }
+    let dir = std.sys.Fs.resolve(".")?
+    loop {
+        if std.sys.Fs.exists(std.path.join(dir, ".git"))? {
+            let path = std.path.join(dir, CONFIG_NAME)
+            return if is_file(path) { .Some(path) } else { .None }
+        }
+        dir = std.path.parent(dir) catch { std.NotFound { .. } => return .None }
+    }
+}
+
+priv fn is_file(path: str) -> bool needs { std.sys.Fs } {
+    let stat = std.sys.Fs.stat(path) catch { std.sys.IoError { .. } => return false }
+    !(stat.kind is .Dir)
+}
+
+/// Read `migrations: <directory>`, the only setting.
+priv fn config_dir(source: str) -> str fails { ConfigError } {
+    let doc = yaml.parse(source) catch { err => fail ConfigError { message: "${err.line}:${err.col}: ${err.msg}" } }
+    let .Some(root) = doc.root_id() else { return "" }
+    if doc.kind(root) is .Scalar && (doc.as_str(root) ?? "").is_empty() { return "" }
+    if !(doc.kind(root) is .Map) { fail ConfigError { message: "expected settings" } }
+    let .Some(key) = doc.first_child(root) else { return "" }
+    if doc.pair_count(root) != 1 || !((doc.as_str(key) ?? "") == "migrations") {
+        fail ConfigError { message: "'migrations' is the only setting" }
+    }
+    let .Some(value) = doc.get(root, "migrations") else { return "" }
+    doc.as_str(value) ?? ""
+}
+
+/// The ID of every migration below `dir`, sorted, each once. An ID is a file's name without `.sql`.
+pub fn migration_ids(dir: str) -> Vec<str> needs { std.sys.Fs } fails { std.sys.IoError } {
+    let report = std.fs_ops.walk_dir_report(dir)?
+    // Listing a skipped directory again raises the reason it couldn't be read.
+    for path in report.skipped { let _ = std.sys.Fs.list(path)? }
+    let found: Vec<str> = []
+    for entry in report.entries {
+        let name = std.path.file_name(entry.path) ?? ""
+        if !entry.is_dir && name.ends_with(".sql") { found.push(name[0..name.len() - 4].clone()) }
+    }
+    found.sort()
+    let ids: Vec<str> = []
+    for id in found {
+        if ids.is_empty() || ids[ids.len() - 1] != id { ids.push(id.clone()) }
+    }
+    ids
+}

@@ -1,0 +1,30 @@
+namespace migrations
+
+/// Offer migration IDs wherever a command takes one. All four commands share this function.
+pub fn complete(line: clamp.Line) -> Option<Vec<clamp.Candidate>> needs { std.sys.Fs } {
+    match line.argument {
+        "ids" | "id" | "target" | "new_checksum" => .Some(remaining_ids(line) ?? []),
+        _ => .None,
+    }
+}
+
+/// The IDs that the command line doesn't have yet.
+priv fn remaining_ids(line: clamp.Line) -> Vec<clamp.Candidate>
+    needs { std.sys.Fs } fails { cli.Usage, ConfigError, std.sys.IoError, std.Malformed } {
+    let given: Vec<str> = []
+    if line.command == "ops set-checksum" {
+        let args = line.args<SetChecksum>()?
+        if args.target.is_some() || args.id.is_some() { return [] }
+    } else {
+        let args = line.args<Selection>()?
+        if args.all { return [] }
+        given = args.ids.clone()
+        for id in args.id { given.push(id.clone()) }
+    }
+    let .Some(dir) = migrations_dir(line.shared<Options>()?)? else { return [] }
+    let found: Vec<clamp.Candidate> = []
+    for id in migration_ids(dir)? {
+        if !given.contains(id) { found.push(clamp.Candidate { value: id.clone() }) }
+    }
+    found
+}

@@ -1,0 +1,111 @@
+namespace migrations
+
+priv fn touch(path: str) needs { std.sys.Fs } fails { std.sys.IoError, std.NotFound } {
+    std.sys.Fs.make_dir_all(std.path.parent(path)?)?
+    std.sys.write_text(path, "")?
+}
+
+priv fn seed() needs { std.sys.Fs } fails { std.sys.IoError, std.NotFound } {
+    for path in ["sql/0002_teams.sql", "sql/0001_users.sql", "sql/old/0003_logs.sql", "sql/old/0001_users.sql", "sql/README.md", "other/a.sql"] {
+        touch(path)?
+    }
+}
+
+/// What Tab offers at the end of `line`, or `static` when the function leaves it to the attributes.
+priv fn tab(line: str) -> str needs { std.sys.Env, std.sys.Fs } {
+    let .Some(found) = clamp.complete_line<Invocation>(app(), line, complete) else { return "static" }
+    let ids: Vec<str> = []
+    for candidate in found { ids.push(candidate.value.clone()) }
+    std.text.join(ids, " ")
+}
+
+test "every command offers IDs as an argument and through --id" {
+    provide { std.sys.Env.Test, std.sys.MemFs } {
+        seed()?
+        for command in ["mark-applied", "mark-unapplied", "set-checksum", "recalculate-checksum"] {
+            for rest in ["", "--id ", "--id=", "-i "] {
+                let line = "migrations -m sql ops $command $rest"
+                std.r#test.assert_eq_str(line, tab(line), "0001_users 0002_teams 0003_logs")
+                std.r#test.assert_eq_str("${line}0002", tab("${line}0002"), "0002_teams")
+            }
+        }
+    }
+}
+
+test "IDs already on the line are left out, and --all leaves none" {
+    provide { std.sys.Env.Test, std.sys.MemFs } {
+        seed()?
+        let start = "migrations -m sql ops mark-applied"
+        assert tab("$start 0001_users ") == "0002_teams 0003_logs"
+        assert tab("$start --id 0001_users 0002_teams --id ") == "0003_logs"
+        assert tab("$start --all ") == ""
+        assert tab("$start --all --id 0") == ""
+    }
+}
+
+test "set-checksum takes one ID" {
+    provide { std.sys.Env.Test, std.sys.MemFs } {
+        seed()?
+        let start = "migrations -m sql ops set-checksum"
+        for rest in ["0001_users ", "0001_users --id ", "--id 0001_users "] { assert tab("$start $rest") == "" }
+        assert tab("$start --checksum abc 0003") == "0003_logs"
+    }
+}
+
+test "the directory comes from an option, the environment, or a configuration file" {
+    provide { std.sys.Env.Test, std.sys.MemFs } {
+        seed()?
+        touch("more/b.sql")?
+        std.sys.write_text("config.yaml", "migrations: more\n")?
+        assert tab("migrations ops mark-applied ") == ""
+        assert tab("migrations ops mark-applied --migrations other ") == "a"
+        assert tab("migrations --configfile config.yaml ops mark-applied ") == "b"
+        std.sys.write_text(".migrations.yaml", "migrations: more\n")?
+        assert tab("migrations ops mark-applied ") == "b"
+        std.sys.Env.Test.set("MIGRATIONS_DIR", "other")
+        assert tab("migrations ops mark-applied ") == "a"
+        assert tab("migrations -m sql ops mark-applied 0003") == "0003_logs"
+    }
+}
+
+test "problems offer nothing instead of an error" {
+    provide { std.sys.Env.Test, std.sys.MemFs } {
+        seed()?
+        std.sys.write_text("broken.yaml", "migrations: [")?
+        std.sys.write_text("unknown.yaml", "directory: sql")?
+        assert tab("migrations -m missing ops mark-applied ") == ""
+        for file in ["missing.yaml", "broken.yaml", "unknown.yaml"] {
+            assert tab("migrations -m sql --configfile $file ops mark-applied ") == ""
+        }
+    }
+}
+
+test "--migrations and command names keep their usual completion" {
+    provide { std.sys.Env.Test, std.sys.MemFs } {
+        for line in ["migrations -m ", "migrations ops mark-applied --migrations s", "migrations ops mark", "migrations ops mark-applied --i"] {
+            assert tab(line) == "static"
+        }
+    }
+}
+
+priv fn ran(line: str) -> str needs { std.sys.Fs } fails { std.sys.IoError, std.Malformed } {
+    provide { std.sys.Env.Test, std.sys.Stdio.Capture } {
+        for word in line.split(" ") { std.sys.Env.Test.push_arg(word) }
+        let code = run()?
+        "$code ${std.sys.Stdio.Capture.stdout_text()?}${std.sys.Stdio.Capture.stderr_text()?}"
+    }
+}
+
+test "commands report what they would change" {
+    provide { std.sys.MemFs } {
+        assert ran("ops mark-applied a --id b")? == "0 mark applied: a b\n"
+        assert ran("ops recalculate-checksum --all")? == "0 recalculate checksum: every migration\n"
+        assert ran("ops set-checksum a 123")? == "0 set checksum: a 123\n"
+        assert ran("ops mark-unapplied")?.starts_with("2 error:")
+        assert ran("ops mark-applied --all a")?.starts_with("2 error:")
+    }
+}
+
+test "examples name real commands" {
+    assert clamp.stale_references<Invocation>(app()).is_empty()
+}
