@@ -1,0 +1,438 @@
+/// The clamp teaser for phones: 27 seconds, 1080 x 1920, one idea per screen, readable on mute.
+/// Stage coordinates: 540 x 960 points. Everything that matters sits between y 150 and 810, so the
+/// middle 1080 x 1350 is a complete 4:5 cut. Shapes, colours and sounds come from the wide film.
+namespace bloodshot.clamp_teaser_tall
+
+// ── Cues (seconds) ─────────────────────────────────────────────────────────────────────────────
+
+priv const T_HIT: f32 = 1.0
+priv const T_RIVALS: f32 = 2.5
+priv const T_CLAMPED: f32 = 4.0
+priv const T_CODE: f32 = 5.0
+priv const T_HELP: f32 = 7.5
+priv const T_TAB: f32 = 10.0
+priv const T_SHELL: f32 = 11.0
+priv const T_GUIDE: f32 = 14.0
+priv const T_AGENTS: f32 = 16.5
+priv const T_REVIEWS: f32 = 17.5
+priv const T_BLANK: f32 = 20.5
+priv const T_SPEED: f32 = 21.0
+priv const T_END: f32 = 24.0
+priv const T_FADE: f32 = 26.5
+priv const T_STOP: f32 = 27.0
+
+priv const CUTS: [f32; 10] = [
+    T_RIVALS, T_CODE, T_HELP, T_TAB, T_SHELL, T_GUIDE, T_AGENTS, T_REVIEWS, T_BLANK, T_SPEED,
+]
+priv fn rival_at(i: u64) -> f32 { T_RIVALS + 0.05 + i.to_f32() * 0.05 }
+priv fn strike_at(i: u64) -> f32 { T_RIVALS + 0.65 + i.to_f32() * 0.11 }
+priv fn code_at(i: u64) -> f32 { T_CODE + 0.05 + i.to_f32() * 0.09 }
+priv const T_SEEN: f32 = 8.5
+// Shell beats, relative to T_SHELL.
+priv const S_TAB1: f32 = 0.30
+priv const S_DOWN: [f32; 2] = [0.70, 0.90]
+priv const S_TAKE1: f32 = 1.20
+priv const S_TAB2: f32 = 1.45
+priv const S_TAKE2: f32 = 1.75
+priv const S_ENTER: f32 = 2.05
+priv fn review_at(i: u64) -> f32 { T_REVIEWS + 0.05 + i.to_f32() * 0.20 }
+priv fn row_at(i: u64) -> f32 { T_SPEED + 0.90 + i.to_f32() * 0.07 }
+
+priv const HARMONY: [(f32, u64); 10] = [
+    (0.0, 0), (2.5, 1), (5.0, 0), (7.5, 2), (10.0, 3), (14.0, 1), (16.5, 0), (19.0, 2), (21.0, 0), (24.0, 0),
+]
+
+// ── What is on screen ──────────────────────────────────────────────────────────────────────────
+
+/// demo/main.blood, stopping after two of its three commands.
+priv const CODE: [str; 8] = [
+    "@derive(cli.Command)",
+    "pub enum Command {",
+    "    /// Count UTF-8 bytes.",
+    "    Bytes(TextOperand),",
+    "    /// Count words separated by whitespace.",
+    "    Words(TextOperand),",
+    "    …",
+    "}",
+]
+/// The wide cut's excerpts, broken for a narrow column.
+priv const REVIEWS: [(str, str, str, u64); 5] = [
+    ("CLAUDE OPUS 5.6", "“Clear layered help and short", "offline guides give exact definitions…”", 0),
+    ("GPT-6.2 SOL", "“The offline guides give precise", "counting rules and a copyable JSON example.”", 1),
+    ("KIMI K3.1 PRO", "“…make normal use exceptionally", "easy to discover.”", 2),
+    ("GEMINI 4 NEON", "“…makes core usage and semantics", "immediately clear.”", 3),
+    ("DEEPSEEK V4 PRO", "“…easy to learn and easy to script.”", "", 4),
+]
+
+priv const L: f32 = 36.0
+priv const R: f32 = 504.0
+priv const CX: f32 = 270.0
+
+pub struct Tall {
+    base: bloodshot.clamp_teaser.Teaser
+    press: bloodshot.DisplayLine
+    tab: bloodshot.DisplayLine
+    agents: bloodshot.DisplayLine
+    too: bloodshot.DisplayLine
+}
+
+priv fn Tall.build() -> Tall needs { bloodshot.TextHost } fails { bloodshot.Error } {
+    Tall {
+        base: bloodshot.clamp_teaser.Teaser.build()?
+        press: bloodshot.DisplayLine.shape("PRESS", bloodshot.clamp_teaser.face(200.0))?
+        tab: bloodshot.DisplayLine.shape("TAB.", bloodshot.clamp_teaser.face(200.0))?
+        agents: bloodshot.DisplayLine.shape("AGENTS", bloodshot.clamp_teaser.face(172.0))?
+        too: bloodshot.DisplayLine.shape("TOO.", bloodshot.clamp_teaser.face(172.0))?
+    }
+}
+
+// ── Pieces for the narrow frame ────────────────────────────────────────────────────────────────
+
+priv fn paper(mut v: ui.View<bloodshot.PreviewMsg>) {
+    for i in 1u64..9u64 { bloodshot.clamp_teaser.bar(mut v, "px$i", i.to_f32() * 60.0, 0.0, 1.0, 960.0, bloodshot.clamp_teaser.GRID) }
+    for i in 1u64..16u64 { bloodshot.clamp_teaser.bar(mut v, "py$i", 0.0, i.to_f32() * 60.0, 540.0, 1.0, bloodshot.clamp_teaser.GRID) }
+}
+
+/// A caption that says what the screen shows, large enough to read with the sound off.
+priv fn caption(r: Tall, mut st: bloodshot.Stage, mut v: ui.View<bloodshot.PreviewMsg>, text: str, t: f32, at: f32) {
+    let w = bloodshot.clamp_teaser.snap(t, at, 0.4)
+    let _ = bloodshot.clamp_teaser.mono(r.base, mut st, mut v, "cap", text, L, 158.0, 19.0, bloodshot.clamp_teaser.RED)
+    bloodshot.clamp_teaser.bar(mut v, "caprule", L, 194.0, (R - L) * w, 1.0, bloodshot.clamp_teaser.HAIR)
+    bloodshot.clamp_teaser.bar(mut v, "caplead", L, 193.0, 40.0 * w, 3.0, bloodshot.clamp_teaser.RED)
+}
+
+priv fn red_card(r: Tall, mut st: bloodshot.Stage, mut v: ui.View<bloodshot.PreviewMsg>, top: bloodshot.DisplayLine, low: bloodshot.DisplayLine, note: str, t: f32, at: f32) {
+    bloodshot.clamp_teaser.bar(mut v, "card", 0.0, 0.0, 540.0, 960.0, bloodshot.clamp_teaser.CARD)
+    let scale = 1.0 + 0.05 * (1.0 - bloodshot.clamp_teaser.snap(t, at, 0.45)) + 0.012 * (t - at)
+    top.draw(mut st, bloodshot.DisplaySpot { x: CX, y: 452.0, scale, ink: bloodshot.clamp_teaser.PAPER })
+    low.draw(mut st, bloodshot.DisplaySpot { x: CX, y: 606.0, scale, ink: bloodshot.clamp_teaser.PAPER })
+    let w = 110.0 * bloodshot.clamp_teaser.snap(t, at + 0.08, 0.35)
+    bloodshot.clamp_teaser.bar(mut v, "under", CX - w * 0.5, 652.0, w, 4.0, bloodshot.clamp_teaser.PAPER)
+    bloodshot.clamp_teaser.mono_center(r.base, mut st, mut v, "note", note, CX, 684.0, 20.0, bloodshot.clamp_teaser.PAPER)
+}
+
+priv fn choice(r: Tall, mut st: bloodshot.Stage, mut v: ui.View<bloodshot.PreviewMsg>, key: str, item: (str, str), y: f32, on: bool, since: f32) {
+    let a = bloodshot.clamp_teaser.u(since, 0.0, 0.07)
+    if a <= 0.0 { return }
+    if on { bloodshot.clamp_teaser.bar(mut v, "${key}sel", L, y - 8.0, R - L, 68.0, bloodshot.clamp_teaser.RED) }
+    let _ = bloodshot.clamp_teaser.mono(r.base, mut st, mut v, "${key}n", item.0, L + 14.0, y, 24.0, bloodshot.clamp_teaser.alpha(if on { bloodshot.clamp_teaser.PAPER } else { bloodshot.clamp_teaser.INK }, a))
+    let _ = bloodshot.clamp_teaser.mono(r.base, mut st, mut v, "${key}d", item.1, L + 14.0, y + 31.0, 15.5, bloodshot.clamp_teaser.alpha(if on { bloodshot.clamp_teaser.PAPER } else { bloodshot.clamp_teaser.ASH }, a))
+}
+
+// ── Scenes ─────────────────────────────────────────────────────────────────────────────────────
+
+/// The first frame already reads: the word is there and the jaws are closing on it.
+priv fn open_scene(r: Tall, mut st: bloodshot.Stage, mut v: ui.View<bloodshot.PreviewMsg>, t: f32) {
+    let word = "cli-amped"
+    let seat: [i32; 9] = [0, 1, -1, -1, 2, 3, 4, -1, -1]
+    let size: f32 = 66.0
+    let cell = r.base.em * size
+    let close = bloodshot.clamp_teaser.u(t, 0.45, T_HIT - 0.45)
+    let press = close * close
+    for i in 0u64..9u64 {
+        let from = CX + (i.to_f32() - 4.5) * cell
+        let lost = seat[i] < 0
+        let to = if lost { CX - cell * 0.5 } else { CX + (seat[i].to_f32() - 2.5) * cell }
+        let ink = if lost { bloodshot.clamp_teaser.alpha(bloodshot.clamp_teaser.ASH, 1.0 - press * 1.6) } else { bloodshot.clamp_teaser.INK }
+        let _ = bloodshot.clamp_teaser.mono(r.base, mut st, mut v, "o$i", word[i..i + 1], from + (to - from) * press, 432.0, size, ink)
+    }
+    let wide = 226.0 + 24.0 * (1.0 - bloodshot.clamp_teaser.snap(t, 0.0, 0.4))
+    let gap = wide + (cell * 2.5 + 16.0 - wide) * press
+    bloodshot.clamp_teaser.jaw(mut v, "jl", CX - gap, 472.0, 150.0, 1.0, bloodshot.clamp_teaser.RED)
+    bloodshot.clamp_teaser.jaw(mut v, "jr", CX + gap, 472.0, 150.0, -1.0, bloodshot.clamp_teaser.RED)
+}
+
+priv fn title_scene(r: Tall, mut st: bloodshot.Stage, mut v: ui.View<bloodshot.PreviewMsg>, t: f32) {
+    bloodshot.clamp_teaser.instrument(mut st, 72.0, 164.0, 396.0, t, T_HIT)
+    let scale = 0.86 * (1.10 - 0.10 * bloodshot.clamp_teaser.snap(t, T_HIT, 0.5) + 0.008 * (t - T_HIT))
+    bloodshot.clamp_teaser.glow(r.base.title, mut st, v, bloodshot.DisplaySpot { x: CX, y: 706.0, scale, ink: bloodshot.clamp_teaser.RED }, 1.6 * bloodshot.clamp_teaser.decay(t, T_HIT, 0.22))
+    let w = 464.0 * bloodshot.clamp_teaser.snap(t, T_HIT + 0.05, 0.4)
+    bloodshot.clamp_teaser.bar(mut v, "rule", CX - w * 0.5, 726.0, w, 2.5, bloodshot.clamp_teaser.RED)
+    bloodshot.clamp_teaser.mono_center(r.base, mut st, mut v, "tag", "cli, amped, for Blood", CX, 746.0, 22.0, bloodshot.clamp_teaser.alpha(bloodshot.clamp_teaser.INK, bloodshot.clamp_teaser.u(t, T_HIT + 0.25, 0.15)))
+}
+
+priv fn rivals_scene(r: Tall, mut st: bloodshot.Stage, mut v: ui.View<bloodshot.PreviewMsg>, t: f32) {
+    for i in 0u64..7u64 {
+        if t < rival_at(i) { continue }
+        let line = r.base.rivals[i]
+        let y = 212.0 + i.to_f32() * 66.0
+        let cut = bloodshot.clamp_teaser.snap(t, strike_at(i), 0.12)
+        line.draw(mut st, bloodshot.DisplaySpot { x: CX, y, scale: 1.05, ink: bloodshot.mix_color(bloodshot.clamp_teaser.INK, bloodshot.clamp_teaser.PALE, cut) })
+        let w = line.width_pt * 1.05 + 24.0
+        bloodshot.clamp_teaser.bar(mut v, "strike$i", CX - w * 0.5, y - line.cap_pt * 0.46, w * cut, 4.0, bloodshot.clamp_teaser.RED)
+    }
+    if t >= T_CLAMPED {
+        let scale = 1.42 * (1.12 - 0.12 * bloodshot.clamp_teaser.snap(t, T_CLAMPED, 0.3))
+        bloodshot.clamp_teaser.glow(r.base.clamped, mut st, v, bloodshot.DisplaySpot { x: CX, y: 782.0, scale, ink: bloodshot.clamp_teaser.RED }, 1.4 * bloodshot.clamp_teaser.decay(t, T_CLAMPED, 0.2))
+    }
+}
+
+priv fn code_scene(r: Tall, mut st: bloodshot.Stage, mut v: ui.View<bloodshot.PreviewMsg>, t: f32) {
+    caption(r, mut st, mut v, "Write an enum.", t, T_CODE)
+    for i in 0u64..8u64 {
+        let since = t - code_at(i)
+        if since < 0.0 { continue }
+        let y = 270.0 + i.to_f32() * 52.0
+        // The ellipsis is three bytes: show it whole or not at all.
+        if i == 6 {
+            let _ = bloodshot.clamp_teaser.mono(r.base, mut st, mut v, "dots", "…", L + 4.0 * r.base.em * 16.6, y, 16.6, bloodshot.clamp_teaser.ASH)
+        } else {
+            bloodshot.clamp_teaser.code_line(r.base, mut st, mut v, "c${i}_", CODE[i], (since * 200.0).to_u64() + 1, L, y, 16.6)
+        }
+    }
+}
+
+/// The comment in the source, then the same words in the help it becomes.
+priv fn help_scene(r: Tall, mut st: bloodshot.Stage, mut v: ui.View<bloodshot.PreviewMsg>, t: f32) {
+    caption(r, mut st, mut v, "Your comments are the help.", t, T_HELP)
+    let size: f32 = 21.0
+    bloodshot.clamp_teaser.code_line(r.base, mut st, mut v, "ha", "/// Count UTF-8 bytes.", 99, L, 280.0, size)
+    bloodshot.clamp_teaser.code_line(r.base, mut st, mut v, "hb", "Bytes(TextOperand),", 99, L, 320.0, size)
+    let on = bloodshot.clamp_teaser.u(t, T_SEEN, 0.08)
+    if on <= 0.0 { return }
+    bloodshot.clamp_teaser.bar(mut v, "split", L, 420.0, (R - L) * bloodshot.clamp_teaser.snap(t, T_SEEN, 0.3), 1.0, bloodshot.clamp_teaser.HAIR)
+    let x = bloodshot.clamp_teaser.mono(r.base, mut st, mut v, "hp", "$$ ", L, 466.0, size, bloodshot.clamp_teaser.ASH)
+    let _ = bloodshot.clamp_teaser.mono(r.base, mut st, mut v, "hc", "textsize --help", x, 466.0, size, bloodshot.clamp_teaser.INK)
+    let _ = bloodshot.clamp_teaser.mono(r.base, mut st, mut v, "hh", "Commands:", L, 526.0, size, bloodshot.clamp_teaser.INK)
+    x = bloodshot.clamp_teaser.mono(r.base, mut st, mut v, "hn", "  bytes       ", L, 566.0, size, bloodshot.clamp_teaser.INK)
+    bloodshot.clamp_teaser.bar(mut v, "lit", L - 14.0, 566.0, 5.0, 28.0, bloodshot.clamp_teaser.alpha(bloodshot.clamp_teaser.RED, on))
+    let _ = bloodshot.clamp_teaser.mono(r.base, mut st, mut v, "hd", "Count UTF-8 bytes.", x, 566.0, size, bloodshot.clamp_teaser.RED)
+}
+
+priv fn shell_scene(r: Tall, mut st: bloodshot.Stage, mut v: ui.View<bloodshot.PreviewMsg>, t: f32) {
+    let s = t - T_SHELL
+    caption(r, mut st, mut v, "Commands, flags, values: press Tab.", t, T_SHELL)
+    let size: f32 = 18.6
+    let y: f32 = 232.0
+    let x = bloodshot.clamp_teaser.mono(r.base, mut st, mut v, "ps", "$$ ", L, y, size, bloodshot.clamp_teaser.ASH)
+    x = bloodshot.clamp_teaser.mono(r.base, mut st, mut v, "bin", "textsize ", x, y, size, bloodshot.clamp_teaser.INK)
+    if s >= S_TAKE1 {
+        x = bloodshot.clamp_teaser.mono(r.base, mut st, mut v, "cmd", "stats ", x, y, size, bloodshot.clamp_teaser.RED)
+        x = bloodshot.clamp_teaser.mono(r.base, mut st, mut v, "flag", "--format ", x, y, size, bloodshot.clamp_teaser.INK)
+    }
+    if s >= S_TAKE2 {
+        x = bloodshot.clamp_teaser.mono(r.base, mut st, mut v, "val", "json ", x, y, size, bloodshot.clamp_teaser.RED)
+        x = bloodshot.clamp_teaser.mono(r.base, mut st, mut v, "arg", "'café'", x, y, size, bloodshot.clamp_teaser.WINE)
+    }
+    if s < S_ENTER { bloodshot.clamp_teaser.bar(mut v, "caret", x + 1.0, y + 1.0, 11.0, 23.0, bloodshot.clamp_teaser.RED) }
+    if s >= S_TAB1 && s < S_TAKE1 {
+        let on: u64 = if s >= S_DOWN[1] { 2 } else if s >= S_DOWN[0] { 1 } else { 0 }
+        for i in 0u64..5u64 { choice(r, mut st, mut v, "m$i", bloodshot.clamp_teaser.MENU[i], 306.0 + i.to_f32() * 82.0, i == on, s - S_TAB1 - i.to_f32() * 0.03) }
+    }
+    if s >= S_TAB2 && s < S_TAKE2 {
+        choice(r, mut st, mut v, "f0", ("text", "Output format"), 306.0, s < S_TAKE2 - 0.14, s - S_TAB2)
+        choice(r, mut st, mut v, "f1", ("json", "Output format"), 388.0, s >= S_TAKE2 - 0.14, s - S_TAB2 - 0.03)
+    }
+    if s >= S_ENTER {
+        let a = bloodshot.clamp_teaser.u(s, S_ENTER, 0.06)
+        let _ = bloodshot.clamp_teaser.mono(r.base, mut st, mut v, "o1", "{\"bytes\":5,", L, 330.0, 32.0, bloodshot.clamp_teaser.alpha(bloodshot.clamp_teaser.RED, a))
+        let _ = bloodshot.clamp_teaser.mono(r.base, mut st, mut v, "o2", "\"code_points\":4,", L, 380.0, 32.0, bloodshot.clamp_teaser.alpha(bloodshot.clamp_teaser.RED, a))
+        let _ = bloodshot.clamp_teaser.mono(r.base, mut st, mut v, "o3", "\"words\":1}", L, 430.0, 32.0, bloodshot.clamp_teaser.alpha(bloodshot.clamp_teaser.RED, a))
+    }
+}
+
+priv fn guide_scene(r: Tall, mut st: bloodshot.Stage, mut v: ui.View<bloodshot.PreviewMsg>, t: f32) {
+    caption(r, mut st, mut v, "Guides ship in the binary.", t, T_GUIDE)
+    let x = bloodshot.clamp_teaser.mono(r.base, mut st, mut v, "ps", "$$ ", L, 232.0, 21.0, bloodshot.clamp_teaser.ASH)
+    x = bloodshot.clamp_teaser.mono(r.base, mut st, mut v, "bin", "textsize ", x, 232.0, 21.0, bloodshot.clamp_teaser.INK)
+    x = bloodshot.clamp_teaser.mono(r.base, mut st, mut v, "cmd", "guide ", x, 232.0, 21.0, bloodshot.clamp_teaser.RED)
+    let _ = bloodshot.clamp_teaser.mono(r.base, mut st, mut v, "arg", "measurements", x, 232.0, 21.0, bloodshot.clamp_teaser.INK)
+    let at = bloodshot.DisplaySpot { x: L, y: 366.0 + 16.0 * (1.0 - bloodshot.clamp_teaser.snap(t, T_GUIDE + 0.15, 0.35)), align: 0.0, scale: 1.25, ink: bloodshot.clamp_teaser.RED }
+    if t >= T_GUIDE + 0.15 { r.base.guide_title.draw(mut st, at) }
+    let body: [(str, str); 8] = [
+        ("Bytes", " count the UTF-8 encoding."),
+        ("", "é takes two bytes."),
+        ("Code points", " count Unicode scalars."),
+        ("", "A combining mark is a separate"),
+        ("", "code point."),
+        ("Words", " count runs of non-whitespace"),
+        ("", "characters. Runs of Unicode"),
+        ("", "whitespace separate words."),
+    ]
+    let y: f32 = 414.0
+    for i in 0u64..8u64 {
+        let a = bloodshot.clamp_teaser.u(t, T_GUIDE + 0.25 + i.to_f32() * 0.05, 0.10)
+        if body[i].0.len() > 0 {
+            if i > 0 { y += 18.0 }
+            let _ = bloodshot.clamp_teaser.mono(r.base, mut st, mut v, "gb$i", "•", L, y, 21.0, bloodshot.clamp_teaser.alpha(bloodshot.clamp_teaser.RED, a))
+        }
+        let bx = bloodshot.clamp_teaser.mono(r.base, mut st, mut v, "gh$i", body[i].0, L + 26.0, y, 21.0, bloodshot.clamp_teaser.alpha(bloodshot.clamp_teaser.RED, a))
+        let _ = bloodshot.clamp_teaser.mono(r.base, mut st, mut v, "gt$i", body[i].1, bx, y, 21.0, bloodshot.clamp_teaser.alpha(bloodshot.clamp_teaser.INK, a))
+        y += 36.0
+    }
+}
+
+priv fn reviews_scene(r: Tall, mut st: bloodshot.Stage, mut v: ui.View<bloodshot.PreviewMsg>, t: f32) {
+    caption(r, mut st, mut v, "Five models rate discoverability.", t, T_REVIEWS)
+    for i in 0u64..5u64 {
+        let a = bloodshot.clamp_teaser.snap(t, review_at(i), 0.25)
+        if a <= 0.0 { continue }
+        let (name, one, two, score) = REVIEWS[i]
+        let y = 212.0 + i.to_f32() * 118.0
+        let _ = bloodshot.clamp_teaser.mono(r.base, mut st, mut v, "rn$i", name, L, y, 15.0, bloodshot.clamp_teaser.alpha(bloodshot.clamp_teaser.RED, a))
+        let spec = bloodshot.TextSpec { x: L, y: y + 26.0, size_pt: 20.0, face: bloodshot.clamp_teaser.SERIF, ink: bloodshot.clamp_teaser.alpha(bloodshot.clamp_teaser.INK, a) }
+        bloodshot.draw_text(mut v, mut st, "ra$i", one, spec)
+        if two.len() > 0 { bloodshot.draw_text(mut v, mut st, "rb$i", two, bloodshot.TextSpec { y: y + 54.0, ..spec }) }
+        r.base.scores[score].draw(mut st, bloodshot.DisplaySpot { x: R - 38.0, y: y + 46.0, align: 1.0, ink: bloodshot.clamp_teaser.RED, alpha: a })
+        bloodshot.clamp_teaser.mono_right(r.base, mut st, mut v, "rs$i", "/10", R, y + 28.0, 16.0, bloodshot.clamp_teaser.alpha(bloodshot.clamp_teaser.ASH, a))
+        if i < 4 { bloodshot.clamp_teaser.bar(mut v, "rr$i", L, y + 100.0, (R - L) * a, 1.0, bloodshot.clamp_teaser.HAIR) }
+    }
+}
+
+priv fn speed_scene(r: Tall, mut st: bloodshot.Stage, mut v: ui.View<bloodshot.PreviewMsg>, t: f32) {
+    caption(r, mut st, mut v, "Startup, same CLI, Apple M4", t, T_SPEED)
+    let from = (bloodshot.clamp_teaser.BENCH[7].1 + 5) / 10
+    let to = (bloodshot.clamp_teaser.BENCH[0].1 + 5) / 10
+    let shown = to + ((from - to).to_f32() * (1.0 - bloodshot.clamp_teaser.snap(bloodshot.clamp_teaser.held(t), T_SPEED, bloodshot.clamp_teaser.COUNT_S)) + 0.5).to_u64()
+    bloodshot.clamp_teaser.number(r.base.big, r.base.big_ms, mut st, v, shown, CX, 366.0, if shown == to { bloodshot.clamp_teaser.RED } else { bloodshot.clamp_teaser.INK }, 1.2 * bloodshot.clamp_teaser.decay(t, T_SPEED, 0.25))
+    let order = bloodshot.clamp_teaser.ranked()
+    for i in 0u64..8u64 {
+        let (name, cs) = bloodshot.clamp_teaser.BENCH[order[i]]
+        let grow = bloodshot.clamp_teaser.snap(t, row_at(i), 0.35)
+        if grow <= 0.0 { continue }
+        let y = 420.0 + i.to_f32() * 46.0
+        let ours = order[i] == 0
+        let w = std.num.max<f32>(246.0 * cs.to_f32() / bloodshot.clamp_teaser.BENCH[7].1.to_f32() * grow, 1.0)
+        let _ = bloodshot.clamp_teaser.mono(r.base, mut st, mut v, "sn$i", name, L, y, 18.0, if ours { bloodshot.clamp_teaser.RED } else { bloodshot.clamp_teaser.INK })
+        bloodshot.clamp_teaser.bar(mut v, "sb$i", L + 112.0, y + 3.0, w, 19.0, if ours { bloodshot.clamp_teaser.RED } else { bloodshot.clamp_teaser.PALE })
+        bloodshot.clamp_teaser.mono_right(r.base, mut st, mut v, "sv$i", bloodshot.clamp_teaser.ms_text(cs), R, y + 1.0, 16.0, if ours { bloodshot.clamp_teaser.RED } else { bloodshot.clamp_teaser.ASH })
+    }
+}
+
+priv fn end_scene(r: Tall, mut st: bloodshot.Stage, mut v: ui.View<bloodshot.PreviewMsg>, t: f32) {
+    let out = 1.0 - bloodshot.clamp_teaser.u(t, T_FADE, T_STOP - T_FADE - 0.05)
+    st.image(bloodshot.clamp_teaser.LOGO_SLOT, ui.Rect.new(165.0, 200.0, 210.0, 210.0), out * bloodshot.clamp_teaser.u(t, T_END, 0.10))
+    let scale = 0.80 * (1.10 - 0.10 * bloodshot.clamp_teaser.snap(t, T_END, 0.5) + 0.006 * (t - T_END))
+    bloodshot.clamp_teaser.glow(r.base.finale, mut st, v, bloodshot.DisplaySpot { x: CX, y: 602.0, scale, ink: bloodshot.clamp_teaser.RED, alpha: out }, 1.6 * bloodshot.clamp_teaser.decay(t, T_END, 0.25))
+    let w = 84.0 * bloodshot.clamp_teaser.snap(t, T_END + 0.1, 0.4)
+    bloodshot.clamp_teaser.bar(mut v, "rule", CX - w * 0.5, 638.0, w, 3.0, bloodshot.clamp_teaser.alpha(bloodshot.clamp_teaser.RED, out))
+    let a = out * bloodshot.clamp_teaser.u(t, T_END + 0.4, 0.2)
+    bloodshot.clamp_teaser.mono_center(r.base, mut st, mut v, "t1", "written in blood,", CX, 670.0, 25.0, bloodshot.clamp_teaser.alpha(bloodshot.clamp_teaser.INK, a))
+    bloodshot.clamp_teaser.mono_center(r.base, mut st, mut v, "t2", "for people and agents", CX, 706.0, 25.0, bloodshot.clamp_teaser.alpha(bloodshot.clamp_teaser.INK, a))
+    bloodshot.clamp_teaser.mono_center(r.base, mut st, mut v, "ver", bloodshot.clamp_teaser.VERSION, CX, 760.0, 18.0, bloodshot.clamp_teaser.alpha(bloodshot.clamp_teaser.ASH, a))
+}
+
+impl bloodshot.Painter for Tall {
+    fn draw(r: Tall, sample: bloodshot.Sample, mut stage: bloodshot.Stage, mut v: ui.View<bloodshot.PreviewMsg>) {
+        let t = bloodshot.secs(sample.t_ns)
+        let root = v.style(ui.Style { bg: .Some(bloodshot.clamp_teaser.PAPER) })
+        v.stack("root", ui.Box { style: root, w: ui.Sizing.Fill, h: ui.Sizing.Fill }) { mut v =>
+            if t >= T_BLANK && t < T_SPEED { return }
+            if t < T_FADE { paper(mut v) }
+            if t < T_HIT { open_scene(r, mut stage, mut v, t) }
+            else if t < T_RIVALS { title_scene(r, mut stage, mut v, t) }
+            else if t < T_CODE { rivals_scene(r, mut stage, mut v, t) }
+            else if t < T_HELP { code_scene(r, mut stage, mut v, bloodshot.clamp_teaser.held(t)) }
+            else if t < T_TAB { help_scene(r, mut stage, mut v, t) }
+            else if t < T_SHELL { red_card(r, mut stage, mut v, r.press, r.tab, "bash / zsh / fish", t, T_TAB) }
+            else if t < T_GUIDE { shell_scene(r, mut stage, mut v, bloodshot.clamp_teaser.held(t)) }
+            else if t < T_AGENTS { guide_scene(r, mut stage, mut v, t) }
+            else if t < T_REVIEWS { red_card(r, mut stage, mut v, r.agents, r.too, "same help, same guides", t, T_AGENTS) }
+            else if t < T_BLANK { reviews_scene(r, mut stage, mut v, t) }
+            else if t < T_END { speed_scene(r, mut stage, mut v, t) }
+            else { end_scene(r, mut stage, mut v, t) }
+        }
+    }
+}
+
+// ── Sound ──────────────────────────────────────────────────────────────────────────────────────
+
+priv fn soundtrack() -> audio.Buffer {
+    let sc = bloodshot.clamp_teaser.open_score(HARMONY, T_BLANK, T_FADE, T_STOP)
+    for at in [T_HIT, T_SPEED, T_END] { bloodshot.clamp_teaser.landing(mut sc, at, bloodshot.clamp_teaser.chord_at(HARMONY, at)) }
+    for at in [T_RIVALS, T_CLAMPED, T_CODE, T_HELP, T_SEEN, T_TAB, T_SHELL, T_GUIDE, T_AGENTS, T_REVIEWS] {
+        bloodshot.clamp_teaser.cut_hit(mut sc, at, bloodshot.clamp_teaser.chord_at(HARMONY, at))
+    }
+    bloodshot.clamp_teaser.figure(mut sc, HARMONY, T_RIVALS, T_BLANK)
+    bloodshot.clamp_teaser.figure(mut sc, HARMONY, T_SPEED + 0.75, T_END + 1.5)
+    for (end, len) in [(T_HIT, 0.8f32), (T_RIVALS, 0.5), (T_TAB, 0.7), (T_AGENTS, 0.7), (T_BLANK, 1.0), (T_END, 0.8)] {
+        bloodshot.clamp_teaser.swell_into(mut sc, end, len)
+    }
+    bloodshot.clamp_teaser.tick(mut sc, 0.05, .FoleySlide, -8.0, -3.0, 0.0)
+    bloodshot.clamp_teaser.tick(mut sc, T_HIT, .FoleyLock, -3.0, -5.0, 0.0)
+    for i in 0u64..7u64 {
+        bloodshot.clamp_teaser.tick(mut sc, rival_at(i), .FoleyTick, -10.0, i.to_f32() * 0.5, 0.0)
+        bloodshot.clamp_teaser.tick(mut sc, strike_at(i), .FoleyRatchet, -6.0, i.to_f32() - 3.0, -0.3 + 0.1 * i.to_f32())
+    }
+    bloodshot.clamp_teaser.tick(mut sc, T_CLAMPED, .FoleyLock, -3.0, -5.0, 0.0)
+    for i in 0u64..8u64 { bloodshot.clamp_teaser.tick(mut sc, code_at(i), .FoleyTick, -10.0, (i % 4).to_f32(), -0.2) }
+    bloodshot.clamp_teaser.tick(mut sc, T_SEEN, .FoleyLock, -4.0, 0.0, 0.0)
+    for at in [S_TAB1, S_TAB2] { bloodshot.clamp_teaser.tick(mut sc, T_SHELL + at, .FoleyThock, -3.0, 0.0, 0.2) }
+    for at in S_DOWN { bloodshot.clamp_teaser.tick(mut sc, T_SHELL + at, .FoleyTick, -7.0, 5.0, 0.0) }
+    for at in [S_TAKE1, S_TAKE2] { bloodshot.clamp_teaser.tick(mut sc, T_SHELL + at, .FoleyLock, -6.0, 2.0, 0.0) }
+    bloodshot.clamp_teaser.tick(mut sc, T_SHELL + S_ENTER, .FoleyThock, -1.0, -4.0, 0.0)
+    for i in 0u64..5u64 {
+        bloodshot.clamp_teaser.tick(mut sc, review_at(i), .FoleyLock, -6.0, i.to_f32(), 0.2)
+        bloodshot.clamp_teaser.chime(mut sc, review_at(i), bloodshot.clamp_teaser.CHORDS[0].1[i % 4] + if i == 4 { 12.0 } else { 0.0 }, 0.55, 0.2)
+    }
+    for i in 0u64..22u64 {
+        let p = i.to_f32() / 22.0
+        bloodshot.clamp_teaser.tick(mut sc, T_SPEED + bloodshot.clamp_teaser.COUNT_S * p * p, .FoleyTick, -9.0, 7.0 - 7.0 * p, 0.0)
+    }
+    for i in 0u64..8u64 { bloodshot.clamp_teaser.tick(mut sc, row_at(i), .FoleyRatchet, -8.0, 4.0 - i.to_f32(), 0.0) }
+    let buf = sc.bounce(audio.KitBank.empty())
+    bloodshot.clamp_teaser.hush(mut buf, T_BLANK, T_SPEED)
+    buf
+}
+
+// ── Film ───────────────────────────────────────────────────────────────────────────────────────
+
+priv fn build_scene(path: Option<str>) -> bloodshot.Scene<Tall> needs { std.sys.Fs, bloodshot.TextHost } fails { bloodshot.Error } {
+    let seq = bloodshot.Seq.new()
+    for (name, at) in [
+        ("Open", 0.0f32), ("Title", T_HIT), ("Rivals", T_RIVALS), ("Code", T_CODE), ("Help", T_HELP), ("Press Tab", T_TAB),
+        ("Shell", T_SHELL), ("Guide", T_GUIDE), ("Agents", T_AGENTS), ("Reviews", T_REVIEWS), ("Blank", T_BLANK),
+        ("Startup", T_SPEED), ("End", T_END),
+    ] {
+        seq.seek(bloodshot.clamp_teaser.ns(at))
+        let _ = seq.beat(name)
+    }
+    seq.seek(bloodshot.clamp_teaser.ns(T_STOP))
+    let blank = bloodshot.Span { start_ns: bloodshot.clamp_teaser.ns(T_BLANK), end_ns: bloodshot.clamp_teaser.ns(T_SPEED) }
+    let clips: Vec<bloodshot.AudioClip> = match path {
+        .Some(wav) => {
+            bloodshot.write_wav_i16_with(wav, soundtrack(), bloodshot.WavEncodeOptions { silent_windows: [blank] })?
+            [bloodshot.AudioClip.single(wav)]
+        }
+        .None => []
+    }
+    let hard: Vec<u64> = [bloodshot.clamp_teaser.ns(T_HIT), bloodshot.clamp_teaser.ns(T_END)]
+    for at in CUTS { hard.push(bloodshot.clamp_teaser.ns(at)) }
+    bloodshot.Scene<Tall> {
+        title: "clamp teaser, tall", duration_ns: bloodshot.clamp_teaser.ns(T_STOP), tl: seq.compile_timeline()?
+        spec: bloodshot.CanvasSpec { deep: true, ..bloodshot.CanvasSpec.hd1080p60() }.with_size_px(bloodshot.EvenPx(1080), bloodshot.EvenPx(1920))
+        rig: Tall.build()?
+        fonts: [bloodshot.FontSpec { slot: bloodshot.clamp_teaser.SERIF, spec: bloodshot.clamp_teaser.SERIF_PATH.clone() }]
+        auto_glide: true, cuts: move hard
+        holds: [blank]
+        images: bloodshot.clamp_teaser.images()
+        audio: clips
+    }
+}
+
+/// Run the tall cut with explicit film CLI arguments.
+pub fn run(args: Vec<str>) -> u8 needs {
+    std.sys.Fs, std.sys.Process, std.sys.Env, std.sys.Stdio, std.sys.Clock,
+    ui.WindowHost, bloodshot.Host, bloodshot.TextHost
+} {
+    let params = try { bloodshot.FilmParams.parse(args)? } catch { e => return cli.report(e) }
+    try {
+        params.apply_cli_overrides()?
+        let .Some(opts) = params.finish()? else { return 0u8 }
+        if !opts.uses_audio() {
+            return bloodshot.run_scene_cli(build_scene(.None)?, opts)
+        }
+        let (pid, nonce) = std.sys.Fs.temp_seed("clamp-tall")
+        let wav = std.path.join_in(std.path.host_flavor(), std.sys.temp_dir(), "clamp-tall-${pid}-${nonce}.wav")
+        defer { std.sys.Fs.remove(wav) ?? () }
+        bloodshot.run_scene_cli(build_scene(.Some(wav.clone()))?, opts)
+    } catch {
+        e => { std.sys.Stdio.eprintln("clamp teaser: ${e.detail}"); 1u8 }
+    }
+}
+
+pub fn main() -> u8 {
+    provide { bloodshot.FilmHost } {
+        run(std.os.args())
+    }
+}
