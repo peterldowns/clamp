@@ -53,8 +53,13 @@ pub enum Command {
     Inspect(InspectCommand),
 }
 
-pub fn main() -> u8 needs { std.sys.Env, std.sys.Stdio, std.sys.Fs } fails { cliapp.GuideLoadError } {
-    let guides = cliapp.load_guides("guides")?
+pub fn main() -> u8 needs { std.sys.Env, std.sys.Stdio, std.sys.Fs } {
+    let guides = cliapp.load_guides("guides") catch {
+        err => {
+            std.sys.Stdio.eprintln("error: ${err.path}: ${err.message}")
+            return 2
+        },
+    }
     run("", "README.md", move guides)
 }
 
