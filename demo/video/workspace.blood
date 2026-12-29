@@ -1,0 +1,2 @@
+// Keeps the film out of the demo package: it compiles inside a Bloodshot checkout.
+Workspace { members: [] }
