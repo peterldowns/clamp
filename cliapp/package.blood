@@ -1,7 +1,7 @@
 Package {
     name: "cliapp"
     version: "0.1.0"
-    caps: [.Env, .Fs, .Stdio]
+    caps: [.Env, .Stdio]
     deps: [Dep { name: "md", source: .Blood }, Dep { name: "yaml", source: .Blood }]
     test_caps: [.Fs, .Process]
 }

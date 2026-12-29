@@ -77,7 +77,7 @@ lookup, are outside this API.
 ## Using cliapp in another CLI
 
 Add `cliapp` as a workspace package and declare it as a local dependency
-with `.Env`, `.Stdio`, and `.Fs` capabilities. See [this workspace](workspace.blood)
+with `.Env` and `.Stdio` capabilities. See [this workspace](workspace.blood)
 and [the demo manifest](package.blood).
 
 1. Describe the arguments with `@derive(cli.Command)` on a struct. Use a
@@ -88,22 +88,45 @@ and [the demo manifest](package.blood).
 3. Map the decoded command to an application operation in `dispatch`, then
    turn the result into CLI output and an exit code. See [the example adapter](main.blood).
 
-For offline guides, keep a [topics.yaml](guides/topics.yaml) mapping from
-topic IDs to one-line summaries and a Markdown file named `<topic>.md` for
-each entry. `cliapp.load_guides("guides")` validates and loads the cards in
-index order. You can also create `GuideTopic { topic, summary, markdown }`
-values directly. Pass the resulting list as `App.guides`.
+### Guide sources
 
-cliapp registers `guide`, lists summaries with `guide list`, and offers the
-topics in help and shell completion. Bare `guide` opens `overview` when
-present and otherwise lists topics. The demo build embeds the cards in
-`bin/textsize`. Edit the files in [guides/](guides/) and rebuild, or run
-`blood run -- guide <topic>` from the repository root to preview file edits.
+Set `App.guides` to a `Vec<cliapp.GuideTopic>` from any source. For an
+inline guide, construct the card directly.
+
+```blood
+let app = cliapp.App {
+    name: "example",
+    version: "1.0.0",
+    guides: [
+        cliapp.GuideTopic {
+            topic: "overview",
+            summary: "Get started.",
+            markdown: "# Getting started\n\nRun `example --help` to see the commands.\n",
+        },
+    ],
+}
+```
+
+An app can also generate its cards, embed them at build time, or supply its
+own loader. The optional `cliapp.load_guides("guides")` helper reads a
+[topics.yaml](guides/topics.yaml) mapping of topic IDs to one-line summaries
+and a matching `<topic>.md` for each entry. Calling that helper requires
+`std.sys.Fs` in the application. Inline and embedded cards use the runner's
+usual environment and standard I/O services.
+
+With a nonempty list, cliapp registers `guide`, lists summaries with
+`guide list`, and offers topics in help and shell completion. Bare `guide`
+opens `overview` when present and otherwise lists topics. The demo uses the
+YAML loader during the build and embeds the cards in `bin/textsize`. Edit
+the files in [guides/](guides/) and rebuild, or run
+`blood run -- guide <topic>` from the repository root to preview edits.
 
 Guide cards use Blood's Markdown ANSI renderer on terminals. Redirected
 output stays Markdown. Set `NO_COLOR=1` for Markdown on a terminal too.
 Applications that render guide cards themselves can call
 `cliapp.render_guide(markdown, width, color)`.
+
+### Help and command organization
 
 The same command definition drives parsing, help, and shell completion. Help
 and errors use color on their respective terminals and honor `NO_COLOR` and

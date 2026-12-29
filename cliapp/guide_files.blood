@@ -6,8 +6,8 @@ pub struct GuideLoadError {
     message: str,
 }
 
-/// Read topics.yaml, an ordered mapping of topic IDs to summaries. Each topic
-/// has a matching <topic>.md file in the same directory.
+/// Optional file loader for App.guides. Read topics.yaml, an ordered mapping
+/// of topic IDs to summaries, and each matching <topic>.md beside it.
 pub fn load_guides(directory: str) -> Vec<GuideTopic> needs { std.sys.Fs } fails { GuideLoadError } {
     let index = std.path.join(directory, "topics.yaml")
     let source = read_guide_file(index)?

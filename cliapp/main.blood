@@ -15,7 +15,7 @@ pub struct App {
     docs_url: str = "",
     examples: Vec<Example> = [],
     command_groups: Vec<CommandGroup> = [],
-    /// Enable the guide command with these cards. The overview card is shown by default.
+    /// Enable the guide command with cards from any source. An empty list disables it.
     guides: Vec<GuideTopic> = [],
     help_on_empty: bool = false,
     /// List completion in root help and shell suggestions.
