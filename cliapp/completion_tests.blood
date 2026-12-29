@@ -1,0 +1,140 @@
+namespace cliapp
+
+priv struct ShellRules {
+    bootstrap: str,
+    before: str,
+    after: str,
+}
+
+priv fn shell_rules(shell: str) -> ShellRules fails { std.Malformed, std.sys.IoError } {
+    provide { std.sys.Env.Test, std.sys.Stdio.Capture } {
+        let app = App { name: "sh", version: "1.2.3" }
+        let bootstrap = invoke<FixtureCommand>(app, ["completion", shell.clone()], fixture_dispatch)?
+        let before = invoke<FixtureCommand>(app, ["__complete", shell.clone()], fixture_dispatch)?
+        let after = invoke<ChangedFixture>(app, ["__complete", shell.clone()], |_| { 99 })?
+        ShellRules { bootstrap: bootstrap.out, before: before.out, after: after.out }
+    }
+}
+
+priv fn check_shell(shell: str, options: Vec<str>, probe: str)
+    needs { std.sys.Env, std.sys.Fs, std.sys.Process, std.r#test.Asserts }
+    fails { std.Malformed, std.sys.IoError } {
+    let .Some(binary) = std.sys.which(shell, .BinaryOnly) else {
+        std.r#test.skip("$shell is not available on PATH")
+        return
+    }
+    if std.sys.which("sh", .BinaryOnly) is .None {
+        std.r#test.skip("POSIX sh is not available on PATH")
+        return
+    }
+    let dir = std.r#test.TempDir.with_prefix("cliapp-completion")?
+    defer std.r#test.TempDir.close_quiet(move dir)
+    let cwd = dir.path()
+    let rules = shell_rules(shell)?
+    std.sys.write_text(dir.join("bootstrap")?, rules.bootstrap)?
+    std.sys.write_text(dir.join("before.rules")?, rules.before)?
+    std.sys.write_text(dir.join("after.rules")?, rules.after)?
+    // The shim invokes 'sh __complete SHELL'. sh reads this file from the
+    // temporary cwd, so the tests need no built fixture binary or chmod.
+    std.sys.write_text(dir.join("__complete")?, MOCK_PROVIDER)?
+    let command = std.sys.command(binary)
+    command.cwd = cwd
+    command.args = options.clone()
+    command.args.push("-c")
+    command.args.push(probe.clone())
+    command.timeout_ns = 5_000_000_000
+    let result = std.sys.Process.run_status(command)?
+    std.r#test.assert_msg(result.status is .Code { code: 0 }, "$shell completion probe failed:\n${result.stdout}${result.stderr}")
+    std.r#test.assert_eq_str("completion probe stderr", result.stderr, "")
+}
+
+test "Bash offers both flag spellings and refreshes an already loaded completion" {
+    provide { std.sys.SystemEnv, std.sys.SystemFs, std.sys.SystemProcess } {
+        check_shell("bash", ["--noprofile", "--norc"], BASH_PROBE)?
+    }
+}
+
+test "Zsh keeps option matches after a failed lookup and exposes both spellings in the menu" {
+    provide { std.sys.SystemEnv, std.sys.SystemFs, std.sys.SystemProcess } {
+        check_shell("zsh", ["-f"], ZSH_PROBE)?
+    }
+}
+
+test "Fish offers both flag spellings and refreshes an already loaded completion" {
+    provide { std.sys.SystemEnv, std.sys.SystemFs, std.sys.SystemProcess } {
+        check_shell("fish", ["--no-config"], FISH_PROBE)?
+    }
+}
+
+priv const MOCK_PROVIDER: str = r#"if [ -e upgraded ]; then
+    exec cat after.rules
+fi
+exec cat before.rules
+"#
+
+priv const BASH_PROBE: str = r#"source ./bootstrap
+probe() {
+    COMP_WORDS=("$@")
+    COMP_CWORD=$(( $# - 1 ))
+    __cliapp_sh
+}
+probe sh group -
+[[ "${COMPREPLY[*]}" == "-h --help" ]] || exit 1
+probe sh group --
+[[ "${COMPREPLY[*]}" == --help ]] || exit 1
+probe sh group --h
+[[ "${COMPREPLY[*]}" == --help ]] || exit 1
+probe sh group show --format j
+[[ "${COMPREPLY[*]}" == json ]] || exit 1
+probe sh fr
+[[ "${#COMPREPLY[@]}" == 0 ]] || exit 1
+: > upgraded
+probe sh fr
+[[ "${COMPREPLY[*]}" == fresh ]] || exit 1
+"#
+
+// Mimic the native _arguments hook and fzf-tab's completion state. Running
+// this in Zsh tests the generated shell code without a terminal or plugin.
+priv const ZSH_PROBE: str = r#"_arguments() {
+    if (( ++calls == 1 )); then
+        state=args
+        words=(group "$PREFIX")
+    else
+        compstate[nmatches]=$(( compstate[nmatches] + added ))
+        state=command
+    fi
+    return 1
+}
+_describe() { return 1; }
+probe() {
+    local -i calls=0 added=$1 CURRENT=3
+    local PREFIX=$2 SUFFIX= IPREFIX= ISUFFIX=
+    local -A compstate=(nmatches 1 insert automenu-unambiguous)
+    local -a words=(sh group "$PREFIX")
+    source ./bootstrap || return
+    [[ ${compstate[insert]} == "$3" ]]
+}
+probe 1 --h automenu-unambiguous || exit 1
+probe 2 - "" || exit 1
+probe 1 - automenu-unambiguous || exit 1
+if probe 0 --h automenu-unambiguous; then exit 1; fi
+"#
+
+priv const FISH_PROBE: str = r#"set -g fish_complete_path
+source ./bootstrap
+function probe
+    set -l candidates (complete -C "$argv[1]" | string split -f 1 \t)
+    for candidate in $argv[2..]
+        contains -- "$candidate" $candidates; or return 1
+    end
+end
+probe '/bin/sh group -' -h --help; or exit 1
+probe '/bin/sh group --h' --help; or exit 1
+probe '/bin/sh group show --format=j' --format=json; or exit 1
+set -l before (complete -C '/bin/sh fr' | string split -f 1 \t)
+if contains -- fresh $before
+    exit 1
+end
+printf '' > upgraded
+probe '/bin/sh fr' fresh; or exit 1
+"#

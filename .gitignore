@@ -7,3 +7,4 @@
 *.o
 *.obj
 /textsize
+/release_main.blood

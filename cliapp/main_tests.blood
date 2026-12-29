@@ -1,0 +1,298 @@
+namespace cliapp
+
+@derive(cli.Command)
+priv struct FixtureRoot {
+    @cli.Command(positional: true)
+    value: str,
+}
+
+@derive(Copy, cli.Value)
+priv enum FixtureFormat {
+    Text,
+    Json,
+}
+
+@derive(cli.Command)
+priv struct FixtureShow {
+    @cli.Command(short: "f", env: "FIXTURE_FORMAT", default: "text", help: "Output format")
+    format: FixtureFormat,
+    @cli.Command(positional: true, help: "Value to show")
+    value: str,
+}
+
+@derive(cli.Command)
+priv enum FixtureGroup {
+    /// Show a value.
+    Show(FixtureShow),
+}
+
+/// A test command tree.
+@derive(cli.Command)
+priv enum FixtureCommand {
+    @cli.Command(root: true)
+    Root(FixtureRoot),
+    /// A group of test commands.
+    @cli.Command(alias: "grp")
+    Group(FixtureGroup),
+}
+
+@derive(Copy, cli.Command)
+priv enum ChangedFixture {
+    /// A command added in a later build.
+    Fresh,
+}
+
+priv fn fixture_app() -> App {
+    App {
+        name: "fixture",
+        version: "1.2.3",
+        commit: "a1b2c3",
+        docs_url: "https://example.test/fixture",
+        help_on_empty: true,
+        examples: [
+            Example { invocation: "fixture 'root value'" },
+            Example { command: "group", invocation: "fixture group --help" },
+            Example {
+                command: "group show",
+                invocation: "fixture group show sample",
+                description: "Show the sample value.",
+            },
+        ],
+    }
+}
+
+priv fn fixture_dispatch(command: FixtureCommand) -> u8 needs { std.sys.Stdio } fails { std.sys.IoError } {
+    let output = match command {
+        FixtureCommand.Root(input) => "root: ${input.value}",
+        FixtureCommand.Group(action) => match action {
+            FixtureGroup.Show(input) => {
+                let format = if input.format is .Json { "json" } else { "text" }
+                "$format: ${input.value}"
+            },
+        },
+    }
+    std.sys.Stdio.write_out("$output\n")?
+    7
+}
+
+priv struct Invocation {
+    code: u8,
+    out: str,
+    err: str,
+}
+
+@inline
+priv fn invoke<T: cli.Command>(app: App, args: [str], dispatch: |T| -> u8 fails E) -> Invocation
+    needs { std.sys.Env.TestControl, std.sys.Env, std.sys.Stdio.CaptureControl, std.sys.Stdio }
+    fails { std.Malformed, E } {
+    std.sys.Env.Test.clear_args()
+    std.sys.Stdio.Capture.clear_stdout()
+    std.sys.Stdio.Capture.clear_stderr()
+    for arg in args { std.sys.Env.Test.push_arg(arg) }
+    let code = cliapp.run<T>(app, dispatch)?
+    Invocation {
+        code,
+        out: std.sys.Stdio.Capture.stdout_text()?,
+        err: std.sys.Stdio.Capture.stderr_text()?,
+    }
+}
+
+priv fn fixture(args: [str]) -> Invocation
+    needs { std.sys.Env.TestControl, std.sys.Env, std.sys.Stdio.CaptureControl, std.sys.Stdio }
+    fails { std.Malformed, std.sys.IoError } {
+    invoke<FixtureCommand>(fixture_app(), args, fixture_dispatch)?
+}
+
+test "run dispatches typed root and nested arguments and preserves exit status" {
+    provide { std.sys.Env.Test, std.sys.Stdio.Capture } {
+        let root = fixture(["two words"])?
+        assert root.code == 7
+        assert root.out == "root: two words\n"
+        assert root.err == ""
+
+        let nested = fixture(["grp", "show", "-f", "json", "two words"])?
+        assert nested.code == 7
+        assert nested.out == "json: two words\n"
+        assert nested.err == ""
+        assert fixture(["group", "show", "sample"])?.out == "text: sample\n"
+
+        std.sys.Env.Test.set("FIXTURE_FORMAT", "json")
+        assert fixture(["group", "show", "sample"])?.out == "json: sample\n"
+        assert fixture(["group", "show", "--format", "text", "sample"])?.out == "text: sample\n"
+    }
+}
+
+test "double dash sends reserved words to the root handler" {
+    provide { std.sys.Env.Test, std.sys.Stdio.Capture } {
+        for word in ["help", "completion", "__complete"] {
+            let result = fixture(["--", word.clone()])?
+            assert result.code == 7
+            assert result.out == "root: $word\n"
+            assert result.err == ""
+        }
+    }
+}
+
+test "root help leads with docs and version and includes only root examples" {
+    provide { std.sys.Env.Test, std.sys.Stdio.Capture } {
+        let root = fixture(["help"])?
+        assert root.code == 0
+        assert root.err == ""
+        assert root.out.starts_with("Docs: https://example.test/fixture\nVersion: 1.2.3+commit.a1b2c3\n\n")
+        assert root.out.contains("fixture 'root value'")
+        assert root.out.contains("fixture completion <bash|zsh|fish>")
+        assert !root.out.contains("fixture group --help")
+        assert !root.out.contains("fixture group show sample")
+        assert fixture(["--help"])?.out == root.out
+        assert fixture([])?.out == root.out
+
+        let app = fixture_app()
+        app.help_on_empty = false
+        let missing = invoke<FixtureCommand>(app, [], fixture_dispatch)?
+        assert missing.code == 2
+        assert missing.out == ""
+        assert missing.err.contains("required arguments")
+    }
+}
+
+test "nested help and aliases select examples by exact command path" {
+    provide { std.sys.Env.Test, std.sys.Stdio.Capture } {
+        let group = fixture(["help", "group"])?
+        assert group.code == 0
+        assert group.err == ""
+        assert group.out.contains("fixture group --help")
+        assert !group.out.contains("fixture 'root value'")
+        assert !group.out.contains("fixture group show sample")
+        assert fixture(["group", "--help"])?.out == group.out
+        assert fixture(["help", "grp"])?.out == group.out
+
+        let child = fixture(["help", "group", "show"])?
+        assert child.code == 0
+        assert child.err == ""
+        assert child.out.starts_with("Docs: https://example.test/fixture\nVersion: 1.2.3+commit.a1b2c3\n\n")
+        assert child.out.contains("fixture group show sample\n    Show the sample value.")
+        assert child.out.contains("possible values")
+        assert !child.out.contains("fixture group --help")
+        assert fixture(["group", "show", "--help"])?.out == child.out
+        assert fixture(["help", "grp", "show"])?.out == child.out
+    }
+}
+
+test "version is plain output with a commit and preserves existing build metadata" {
+    provide { std.sys.Env.Test, std.sys.Stdio.Capture } {
+        std.sys.Stdio.Capture.set_tty(true)
+        let version = fixture(["--version"])?
+        assert version.code == 0
+        assert version.err == ""
+        assert version.out == "1.2.3+commit.a1b2c3\n"
+        assert fixture(["-V"])?.out == version.out
+        assert (App { name: "fixture", version: "1.2.3+ci", commit: "abc" }).version_string() == "1.2.3+ci.commit.abc"
+        assert (App { name: "fixture", version: "1.2.3" }).version_string() == "1.2.3"
+    }
+}
+
+test "refusals use stderr and skip dispatch" {
+    provide { std.sys.Env.Test, std.sys.Stdio.Capture } {
+        let unknown = fixture(["help", "group", "missing"])?
+        assert unknown.code == 2
+        assert unknown.out == ""
+        assert unknown.err.contains("unknown command 'missing'")
+        assert unknown.err.contains("Usage: fixture group")
+
+        let bad_format = fixture(["group", "show", "--format", "yaml", "sample"])?
+        assert bad_format.code == 2
+        assert bad_format.out == ""
+        assert bad_format.err.contains("expected one of: text, json")
+
+        let bad_flag = fixture(["group", "show", "--unknown"])?
+        assert bad_flag.code == 2
+        assert bad_flag.out == ""
+        assert bad_flag.err.contains("--unknown")
+    }
+}
+
+test "help and error color honor terminal state and environment" {
+    provide { std.sys.Env.Test, std.sys.Stdio.Capture } {
+        let escape = "\u{1b}["
+        let plain = fixture(["help"])?.out
+        assert !plain.contains(escape)
+        assert !fixture(["--unknown"])?.err.contains(escape)
+
+        std.sys.Stdio.Capture.set_tty(true)
+        let colored = fixture(["help"])?.out
+        assert colored.starts_with("\u{1b}[2mDocs: ")
+        assert colored.contains("\u{1b}[1mExamples:\u{1b}[0m")
+        assert fixture(["--unknown"])?.err.starts_with("\u{1b}[31;1merror:\u{1b}[0m")
+
+        std.sys.Env.Test.set("NO_COLOR", "1")
+        assert fixture(["help"])?.out == plain
+        assert !fixture(["--unknown"])?.err.contains(escape)
+
+        std.sys.Env.Test.unset("NO_COLOR")
+        std.sys.Env.Test.set("TERM", "dumb")
+        assert fixture(["help"])?.out == plain
+        assert !fixture(["--unknown"])?.err.contains(escape)
+    }
+}
+
+test "a broken output pipe returns an I/O exit status" {
+    provide { std.sys.Env.Test, std.sys.Stdio.BrokenPipe } {
+        std.sys.Env.Test.push_arg("--help")
+        assert cliapp.run<FixtureCommand>(fixture_app(), fixture_dispatch)? == 1
+    }
+}
+
+test "completion installation is command-independent and its provider is live for every shell" {
+    provide { std.sys.Env.Test, std.sys.Stdio.Capture } {
+        std.sys.Stdio.Capture.set_tty(true)
+        for shell in ["bash", "zsh", "fish"] {
+            let request: Vec<str> = ["completion", shell.clone()]
+            let bootstrap = fixture(request)?
+            assert bootstrap.code == 0
+            assert bootstrap.err == ""
+            assert bootstrap.out.contains("__complete $shell")
+            assert !bootstrap.out.contains("Show a value")
+            assert !bootstrap.out.contains("--format")
+            assert !bootstrap.out.contains("\u{1b}[")
+            assert fixture(["--completions", shell.clone()])?.out == bootstrap.out
+
+            let changed = invoke<ChangedFixture>(fixture_app(), request, |_| { 99 })?
+            assert changed.out == bootstrap.out
+
+            let query: Vec<str> = ["__complete", shell.clone()]
+            let rules = fixture(query)?
+            assert rules.code == 0
+            assert rules.err == ""
+            assert rules.out.contains("group")
+            assert rules.out.contains("format")
+            assert rules.out.contains("json")
+            assert !rules.out.contains("\u{1b}[")
+
+            let changed_rules = invoke<ChangedFixture>(fixture_app(), query, |_| { 99 })?
+            assert changed_rules.code == 0
+            assert changed_rules.err == ""
+            assert changed_rules.out.contains("fresh")
+            assert !changed_rules.out.contains("format")
+        }
+    }
+}
+
+test "completion help and invalid requests stay off the dispatch path" {
+    provide { std.sys.Env.Test, std.sys.Stdio.Capture } {
+        let help = fixture(["help", "completion"])?
+        assert help.code == 0
+        assert help.err == ""
+        assert help.out.contains("fixture completion <bash|zsh|fish>")
+        assert fixture(["completion", "--help"])?.out == help.out
+
+        let invalid = fixture(["completion", "unknown"])?
+        assert invalid.code == 2
+        assert invalid.out == ""
+        assert invalid.err.contains("completion <bash|zsh|fish>")
+
+        let invalid_query = fixture(["__complete", "unknown"])?
+        assert invalid_query.code == 2
+        assert invalid_query.out == ""
+        assert invalid_query.err == ""
+    }
+}

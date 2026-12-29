@@ -15,3 +15,46 @@ test "parses the byte flag and positional text" {
     assert options.bytes
     assert options.text == "two words"
 }
+
+test "counts words across Unicode whitespace" {
+    assert count_words("  café\u{2003}tea\n\n") == 2
+    assert count_words("\u{2003}\t") == 0
+}
+
+test "textsize runs a nested command through cliapp" {
+    provide { std.sys.Env.Test, std.sys.Stdio.Capture } {
+        for arg in ["inspect", "stats", "--format", "json", "café 🩸"] {
+            std.sys.Env.Test.push_arg(arg)
+        }
+        assert run("testrev", "https://example.test/textsize") == 0
+        assert std.sys.Stdio.Capture.stdout_text()? == "{\"bytes\":10,\"code_points\":6,\"words\":2}\n"
+        assert std.sys.Stdio.Capture.stderr_text()? == ""
+    }
+}
+
+test "textsize supplies its own examples for root and inspect help" {
+    provide { std.sys.Env.Test, std.sys.Stdio.Capture } {
+        std.sys.Env.Test.push_arg("help")
+        assert run("testrev", "https://example.test/textsize") == 0
+        let root = std.sys.Stdio.Capture.stdout_text()?
+        assert root.contains("textsize --bytes 'café 🩸'")
+        assert !root.contains("textsize inspect words 'one two three'")
+
+        std.sys.Env.Test.push_arg("inspect")
+        std.sys.Stdio.Capture.clear_stdout()
+        assert run("testrev", "https://example.test/textsize") == 0
+        let group = std.sys.Stdio.Capture.stdout_text()?
+        assert group.contains("textsize inspect words 'one two three'")
+        assert group.contains("textsize inspect stats 'café 🩸'")
+        assert !group.contains("textsize --bytes 'café 🩸'")
+
+        std.sys.Env.Test.clear_args()
+        for arg in ["inspect", "--help"] {
+            std.sys.Env.Test.push_arg(arg)
+        }
+        std.sys.Stdio.Capture.clear_stdout()
+        assert run("testrev", "https://example.test/textsize") == 0
+        assert std.sys.Stdio.Capture.stdout_text()? == group
+        assert std.sys.Stdio.Capture.stderr_text()? == ""
+    }
+}

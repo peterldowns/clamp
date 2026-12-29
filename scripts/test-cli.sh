@@ -1,0 +1,142 @@
+#!/bin/sh
+set -eu
+
+tmp=$(mktemp -d)
+trap 'rm -rf "$tmp"' EXIT
+
+expect() {
+    expected=$1
+    shift
+    actual=$("$@")
+    if [ "$actual" != "$expected" ]; then
+        printf 'expected %s, got %s from %s\n' "$expected" "$actual" "$*" >&2
+        exit 1
+    fi
+}
+
+expect 6 ./textsize 'café 🩸'
+expect 10 ./textsize --bytes 'café 🩸'
+expect 10 ./textsize bytes 'café 🩸'
+expect 3 ./textsize words 'one  two three'
+expect 'Bytes: 10
+Code points: 6
+Words: 2' ./textsize stats 'café 🩸'
+expect '{"bytes":10,"code_points":6,"words":2}' ./textsize stats --format json 'café 🩸'
+expect 3 ./textsize inspect words 'one two three'
+expect '{"bytes":10,"code_points":6,"words":2}' ./textsize inspect stats --format json 'café 🩸'
+expect 4 ./textsize -- help
+if commit=$(git rev-parse --short=12 HEAD 2>/dev/null); then
+    if [ -n "$(git status --porcelain)" ]; then
+        commit="$commit.dirty"
+    fi
+else
+    commit=unknown
+fi
+expect "0.1.0+commit.$commit" ./textsize --version
+
+./textsize > "$tmp/root-help"
+./textsize --help > "$tmp/root-flag"
+cmp "$tmp/root-help" "$tmp/root-flag"
+./textsize help > "$tmp/root-help-command"
+cmp "$tmp/root-help" "$tmp/root-help-command"
+grep -Fq 'textsize --bytes' "$tmp/root-help"
+if grep -Fq 'textsize inspect stats' "$tmp/root-help"; then exit 1; fi
+grep -Fq 'Docs: file://' "$tmp/root-help"
+case $(sed -n '1p' "$tmp/root-help") in 'Docs: file://'*) ;; *) exit 1 ;; esac
+expect "Version: 0.1.0+commit.$commit" sed -n '2p' "$tmp/root-help"
+
+./textsize help bytes > "$tmp/help"
+./textsize bytes --help > "$tmp/help-flag"
+cmp "$tmp/help" "$tmp/help-flag"
+grep -Fq "textsize bytes 'café 🩸'" "$tmp/help"
+grep -Fq 'Docs: file://' "$tmp/help"
+./textsize help stats > "$tmp/stats-help"
+./textsize stats --help > "$tmp/stats-help-flag"
+cmp "$tmp/stats-help" "$tmp/stats-help-flag"
+grep -Fq '[possible values: text, json]' "$tmp/stats-help"
+./textsize help inspect > "$tmp/inspect-help"
+./textsize inspect --help > "$tmp/inspect-help-flag"
+cmp "$tmp/inspect-help" "$tmp/inspect-help-flag"
+grep -Fq "textsize inspect words 'one two three'" "$tmp/inspect-help"
+grep -Fq "textsize inspect stats 'café 🩸'" "$tmp/inspect-help"
+if grep -Fq 'textsize --bytes' "$tmp/inspect-help"; then exit 1; fi
+./textsize help inspect stats > "$tmp/nested-help"
+./textsize inspect stats --help > "$tmp/nested-help-flag"
+cmp "$tmp/nested-help" "$tmp/nested-help-flag"
+case $(sed -n '1p' "$tmp/nested-help") in 'Docs: file://'*) ;; *) exit 1 ;; esac
+expect "Version: 0.1.0+commit.$commit" sed -n '2p' "$tmp/nested-help"
+grep -Fq "textsize inspect stats --format json 'café 🩸'" "$tmp/nested-help"
+./textsize completion --help > "$tmp/completion-help"
+./textsize help completion > "$tmp/help-completion"
+cmp "$tmp/completion-help" "$tmp/help-completion"
+escape=$(printf '\033')
+if grep -Fq "$escape" "$tmp/help"; then
+    printf 'redirected help contains ANSI escape sequences\n' >&2
+    exit 1
+fi
+
+status=0
+./textsize help missing > "$tmp/stdout" 2> "$tmp/stderr" || status=$?
+[ "$status" -eq 2 ]
+[ ! -s "$tmp/stdout" ]
+grep -Fq "unknown command 'missing'" "$tmp/stderr"
+
+status=0
+./textsize bytes --unknown > "$tmp/stdout" 2> "$tmp/stderr" || status=$?
+[ "$status" -eq 2 ]
+[ ! -s "$tmp/stdout" ]
+grep -Fq -- '--unknown' "$tmp/stderr"
+
+status=0
+./textsize stats --format invalid 'hi' > "$tmp/stdout" 2> "$tmp/stderr" || status=$?
+[ "$status" -eq 2 ]
+[ ! -s "$tmp/stdout" ]
+grep -Fq 'expected one of: text, json' "$tmp/stderr"
+
+for shell in bash zsh fish; do
+    ./textsize completion "$shell" > "$tmp/$shell"
+    ./textsize --completions "$shell" > "$tmp/legacy"
+    cmp "$tmp/$shell" "$tmp/legacy"
+    grep -Fq "__complete $shell" "$tmp/$shell"
+    if grep -Eq 'stats|inspect|json|--format' "$tmp/$shell"; then
+        printf 'bootstrap script for %s contains application candidates\n' "$shell" >&2
+        exit 1
+    fi
+    if grep -Fq "$escape" "$tmp/$shell"; then
+        printf 'completion script for %s contains ANSI escape sequences\n' "$shell" >&2
+        exit 1
+    fi
+    ./textsize __complete "$shell" > "$tmp/$shell-native"
+    grep -Fq 'inspect' "$tmp/$shell-native"
+    grep -Fq 'json' "$tmp/$shell-native"
+done
+
+if command -v bash >/dev/null 2>&1; then
+    bash --noprofile --norc -s "$tmp/bash" <<'BASH'
+source "$1"
+COMP_WORDS=(./textsize ins)
+COMP_CWORD=1
+__cliapp_textsize
+[[ "${COMPREPLY[*]}" == inspect ]] || exit 1
+COMP_WORDS=(./textsize inspect st)
+COMP_CWORD=2
+__cliapp_textsize
+[[ "${COMPREPLY[*]}" == stats ]] || exit 1
+COMP_WORDS=(./textsize inspect -)
+COMP_CWORD=2
+__cliapp_textsize
+[[ "${COMPREPLY[*]}" == "-h --help" ]] || exit 1
+COMP_WORDS=(./textsize inspect --)
+COMP_CWORD=2
+__cliapp_textsize
+[[ "${COMPREPLY[*]}" == --help ]] || exit 1
+COMP_WORDS=(./textsize inspect stats --format j)
+COMP_CWORD=4
+__cliapp_textsize
+[[ "${COMPREPLY[*]}" == json ]] || exit 1
+COMP_WORDS=(./textsize completion z)
+COMP_CWORD=2
+__cliapp_textsize
+[[ "${COMPREPLY[*]}" == zsh ]]
+BASH
+fi

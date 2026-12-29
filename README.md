@@ -1,14 +1,16 @@
 # textsize
 
-A small Blood CLI that counts Unicode code points in a string. Pass
-`--bytes` to count UTF-8 bytes. Combining marks count as separate code points.
+A small Blood CLI that counts Unicode code points, UTF-8 bytes, and words
+separated by whitespace. Combining marks count as separate code points.
+The demo uses [cliapp](cliapp/main.blood), a reusable Blood package that adds
+terminal help, docs links, examples, and build metadata to Blood's standard CLI.
 
 ## Build, test, and lint
 
 Use [Blood 0.0.26](https://github.com/anomalyco/blood/releases/tag/v0.0.26),
 [Clang 16 or newer](https://blood-lang.org/), and [mise](https://mise.jdx.dev/).
 Install Blood with the official installer and make sure `blood --version`
-works in your shell. The Blood package manifest pins the compiler version.
+works in your shell. The workspace manifest pins the compiler version.
 
 ```sh
 mise trust
@@ -18,8 +20,91 @@ mise run lint
 
 ./textsize 'café 🩸'          # 6
 ./textsize --bytes 'café 🩸'  # 10
+./textsize bytes 'café 🩸'    # 10
+./textsize words 'one  two three'  # 3
+./textsize stats 'café 🩸'    # all three counts as text
+./textsize stats --format json 'café 🩸'
 ./textsize --help
+./textsize inspect stats --format json 'café 🩸'
+./textsize help inspect stats
+./textsize inspect stats --help
+./textsize --version
 ```
+
+The build script embeds the current Git commit in the executable. It adds
+`.dirty` when the checkout has uncommitted changes and uses `unknown` when
+Git metadata is unavailable. The generated Blood entry point lives in
+`release_main.blood`, which Git ignores. The mise-built demo links to this
+README beside the executable.
+
+### Testing cliapp
+
+Run `blood test` from the repository root. It needs no prebuilt `textsize`
+binary. The [cliapp fixture](cliapp/main_tests.blood) calls the public runner
+with Blood's in-memory argument, environment, and standard I/O services.
+It checks typed dispatch, nested examples, help and version output, terminal
+color, exit codes, and dynamic completion for all three shells. The
+[textsize tests](main_tests.blood) also call the demo through the runner.
+
+The [shell probes](cliapp/completion_tests.blood) exercise the generated scripts
+with Bash, Zsh, and Fish when each is on `PATH`. Blood reports a skip for an
+unavailable shell. `mise run test` additionally builds the executable and
+checks the Git-stamped version and the real process entry point.
+
+### Shell completion
+
+Put the built `textsize` on your `PATH`, then load its generated script for
+your shell.
+
+- For Bash, save and load the script with
+  `textsize completion bash > ~/.textsize-completion.bash && source ~/.textsize-completion.bash`.
+- For Zsh, run `mkdir -p ~/.zfunc && textsize completion zsh > ~/.zfunc/_textsize`,
+  then add `fpath=(~/.zfunc $fpath)` before `compinit` in your `~/.zshrc`.
+- For Fish, run `mkdir -p ~/.config/fish/completions && textsize completion fish > ~/.config/fish/completions/textsize.fish`.
+
+The installed script queries the running executable through `__complete` on
+each Tab. It loads the current shell rules from Blood's command tree, flags,
+and declared values. A rebuilt binary can add commands without replacing the
+installed script. `--completions <shell>` also generates this script.
+Application-specific completion callbacks, such as pgmigrate's migration ID
+lookup, are outside this API.
+
+## Using cliapp in another CLI
+
+Add `cliapp` as a workspace package and declare it as a local dependency
+with `.Env` and `.Stdio` capabilities. See [this workspace](workspace.blood)
+and [the demo manifest](package.blood).
+
+1. Describe the arguments with `@derive(cli.Command)` on a struct. Use a
+   derived enum for subcommands, with a typed argument payload for each variant.
+2. In `main`, call `cliapp.run<Command>(app, dispatch)`. Set the name, version,
+   docs URL, and example invocations once in `cliapp.App`. Pass your CI or build
+   script's revision as `commit` to include it in `--version`.
+3. Map the decoded command to an application operation in `dispatch`, then
+   turn the result into CLI output and an exit code. See [the example adapter](main.blood).
+
+The same command definition drives parsing, help, and shell completion. Help
+and errors use color on their respective terminals and honor `NO_COLOR` and
+`TERM=dumb`. Use `-- help` to pass the literal word `help` as a root
+operand.
+
+In the demo, `bytes` and `words` share a positional-only argument struct.
+`stats` has its own struct with `--format`. Its `OutputFormat` enum
+derives `cli.Value`, so Blood validates `text` and `json` and offers both
+in help and completion.
+
+For nested commands, make a parent variant carry another derived command enum.
+The demo's `Inspect(InspectCommand)` does this and reuses the existing
+`TextOperand` and `StatsArgs` types. Set `Example.command` to the full
+space-separated path to attach an example to that page. The demo uses
+`"inspect"` for group help and `"inspect stats"` for a child. Omit
+`command` for root help.
+
+Keep the operation in application code. [The measurement function](measure.blood)
+takes plain values, so a test or another interface can call it without parsing
+CLI flags. A future action layer can own typed inputs, outputs, and permission
+checks. Each interface can establish the caller's identity and pass it to that
+shared layer so the same policy applies regardless of how the request arrives.
 
 ## Editors
 

@@ -1,0 +1,198 @@
+namespace cliapp
+
+/// A runnable example for the root or a space-separated subcommand path.
+pub struct Example {
+    command: str = "",
+    invocation: str,
+    description: str = "",
+}
+
+/// Presentation and build metadata shared by the whole CLI.
+pub struct App {
+    name: str,
+    version: str,
+    commit: str = "",
+    docs_url: str = "",
+    examples: Vec<Example> = [],
+    help_on_empty: bool = false,
+}
+
+pub fn App.version_string(app: App) -> str {
+    if app.commit.is_empty() {
+        return app.version.clone()
+    }
+    let separator = if app.version.contains("+") { "." } else { "+" }
+    "${app.version}${separator}commit.${app.commit}"
+}
+
+/// Parse with the derived command tree, then hand typed input to the CLI adapter.
+/// Leading `help`, `completion`, and `__complete` are reserved. Use `--` for literal operands.
+@inline
+pub fn run<T: cli.Command>(app: App, dispatch: |T| -> u8 fails E) -> u8 needs { std.sys.Env, std.sys.Stdio } fails E {
+    let spec = cli.with_version(cli.describe<T>(app.name), app.version_string())
+    let args = std.os.args_bytes()
+    if args.is_empty() && app.help_on_empty {
+        return show_help(app, spec, cli.ROOT_CMD)
+    }
+    if !args.is_empty() && std.bytes.eq(args[0].view_of(), b"help") {
+        if args.len() == 2 && std.bytes.eq(args[1].view_of(), b"completion") {
+            return completion_help(app, spec)
+        }
+        return help_path(app, spec, args.view_of()[1..])
+    }
+    if !args.is_empty() && std.bytes.eq(args[0].view_of(), b"completion") {
+        if args.len() == 2 && (std.bytes.eq(args[1].view_of(), b"--help") || std.bytes.eq(args[1].view_of(), b"-h")) {
+            return completion_help(app, spec)
+        }
+        if args.len() == 2 && completion_shell(args[1]) is .Some(shell) {
+            return install_completion(spec, shell)
+        }
+        return write_error("error: expected 'completion <bash|zsh|fish>'\n", 2)
+    }
+    if !args.is_empty() && std.bytes.eq(args[0].view_of(), b"__complete") {
+        if args.len() == 2 && completion_shell(args[1]) is .Some(shell) {
+            return write_output(live_completion(move spec, shell))
+        }
+        return 2
+    }
+
+    let command: T = try {
+        let matches = cli.match_env_bytes(move spec)?
+        cli.Command.decode<T>(matches, cli.ROOT_CMD)?
+    } catch {
+        usage => return report<T>(app, usage),
+    }
+    dispatch(command)?
+}
+
+priv fn help_path(app: App, spec: cli.Spec, path: [std.bytes.Bytes]) -> u8 needs { std.sys.Env, std.sys.Stdio } {
+    let command = cli.ROOT_CMD
+    for part in path {
+        let name = part.to_str() catch {
+            std.Malformed { .. } => return write_error("error: command names must be valid UTF-8\n", 2),
+        }
+        let .Some(child) = spec.find_child(command, name) else {
+            return write_error("error: unknown command '$name'\n\n${cli.usage(spec, command)}\n", 2)
+        }
+        command = child
+    }
+    show_help(app, spec, command)
+}
+
+priv fn show_help(app: App, spec: cli.Spec, command: cli.CmdId) -> u8 needs { std.sys.Env, std.sys.Stdio } {
+    let text = cli.help(spec, command, .Long)
+    print_help(app, spec, cli.usage(spec, command), text)
+}
+
+priv fn report<T: cli.Command>(app: App, usage: cli.Usage) -> u8 needs { std.sys.Env, std.sys.Stdio } {
+    match usage.kind {
+        cli.UsageKind.Help { .. } => {
+            let spec = cli.with_version(cli.describe<T>(app.name), app.version_string())
+            print_help(app, spec, usage.usage, usage.message)
+        },
+        cli.UsageKind.Completion { shell } => install_completion(cli.describe<T>(app.name), shell),
+        cli.UsageKind.Error { .. } => write_error(usage.message, usage.code),
+        _ => write_output(usage.message),
+    }
+}
+
+priv fn print_help(app: App, spec: cli.Spec, usage: str, text: str) -> u8 needs { std.sys.Env, std.sys.Stdio } {
+    let out = help_header(app)
+    out.push(text)
+    let started = false
+    for example in app.examples {
+        let .Some(command) = find_command(spec, example.command) else { continue }
+        if cli.usage(spec, command) != usage { continue }
+        if !started {
+            out.push("\nExamples:\n")
+            started = true
+        }
+        out.push("  ${example.invocation}\n")
+        if !example.description.is_empty() {
+            out.push("    ${example.description}\n")
+        }
+    }
+    if usage == cli.usage(spec, cli.ROOT_CMD) {
+        out.push("\nShell completion: ${spec.command_name(cli.ROOT_CMD)} completion <bash|zsh|fish>\n")
+    }
+    write_output(if use_color(1) { color_help(out) } else { out })
+}
+
+priv fn help_header(app: App) -> str {
+    let out = ""
+    if !app.docs_url.is_empty() {
+        out.push("Docs: ${app.docs_url}\n")
+    }
+    if !app.version.is_empty() {
+        out.push("Version: ${app.version_string()}\n")
+    }
+    if !out.is_empty() { out.push("\n") }
+    out
+}
+
+priv fn completion_help(app: App, spec: cli.Spec) -> u8 needs { std.sys.Env, std.sys.Stdio } {
+    let out = help_header(app)
+    out.push("Generate a shell completion script.\n\nUsage: ${spec.command_name(cli.ROOT_CMD)} completion <bash|zsh|fish>\n")
+    write_output(if use_color(1) { color_help(out) } else { out })
+}
+
+priv fn install_completion(spec: cli.Spec, shell: cli.Shell) -> u8 needs { std.sys.Env, std.sys.Stdio } {
+    let .Some(script) = completion_script(spec.command_name(cli.ROOT_CMD), shell) else {
+        return write_error("error: completion requires a plain executable name\n", 2)
+    }
+    write_output(script)
+}
+
+priv fn find_command(spec: cli.Spec, path: str) -> Option<cli.CmdId> {
+    let command = cli.ROOT_CMD
+    if !path.is_empty() {
+        for part in path.split(" ") {
+            let .Some(child) = spec.find_child(command, part) else { return .None }
+            command = child
+        }
+    }
+    .Some(command)
+}
+
+priv fn use_color(fd: i32) -> bool needs { std.sys.Env, std.sys.Stdio } {
+    std.sys.Stdio.is_tty(fd) && (std.sys.Env.var("NO_COLOR") ?? "").is_empty() &&
+        (std.sys.Env.var("TERM") ?? "") != "dumb"
+}
+
+priv fn color_help(text: str) -> str {
+    let lines = text.split("\n")
+    let styled: Vec<str> = []
+    for line in lines {
+        if line.starts_with("Docs: ") || line.starts_with("Version: ") || line.starts_with("    ") {
+            styled.push("\u{1b}[2m$line\u{1b}[0m")
+        } else if !line.starts_with(" ") && line.ends_with(":") {
+            styled.push("\u{1b}[1m$line\u{1b}[0m")
+        } else {
+            styled.push(line.clone())
+        }
+    }
+    std.text.join(styled, "\n")
+}
+
+priv fn write_output(text: str) -> u8 needs { std.sys.Stdio } {
+    try {
+        std.sys.Stdio.write_out_no_sigpipe(text)?
+        0
+    } catch {
+        std.sys.IoError { .. } => 1,
+    }
+}
+
+priv fn write_error(text: str, code: u8) -> u8 needs { std.sys.Env, std.sys.Stdio } {
+    let output = if use_color(2) && text.starts_with("error:") {
+        "\u{1b}[31;1merror:\u{1b}[0m${text[6..]}"
+    } else {
+        text.clone()
+    }
+    try {
+        std.sys.Stdio.write_err_bytes_no_sigpipe(output)?
+        code
+    } catch {
+        std.sys.IoError { .. } => 1,
+    }
+}

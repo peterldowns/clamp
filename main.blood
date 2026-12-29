@@ -9,26 +9,153 @@ pub struct TextSize {
     text: str,
 }
 
-pub fn measure(text: str, bytes: bool) -> u64 {
-    if bytes {
-        return text.len()
-    }
+@derive(cli.Command)
+pub struct TextOperand {
+    @cli.Command(positional: true, help: "Text to measure")
+    text: str,
+}
 
-    let count: u64 = 0
-    for _ in text.chars() {
-        count += 1
-    }
-    count
+@derive(Copy, cli.Value)
+pub enum OutputFormat {
+    Text,
+    Json,
+}
+
+@derive(cli.Command)
+pub struct StatsArgs {
+    @cli.Command(short: "f", default: "text", help: "Output format")
+    format: OutputFormat,
+    @cli.Command(positional: true, help: "Text to measure")
+    text: str,
+}
+
+/// Inspect different measurements of a string.
+@derive(cli.Command)
+pub enum InspectCommand {
+    /// Count words separated by whitespace.
+    Words(TextOperand),
+    /// Show bytes, code points, and words together.
+    Stats(StatsArgs),
+}
+
+/// Measure text in code points, UTF-8 bytes, or words.
+@derive(cli.Command)
+pub enum Command {
+    @cli.Command(root: true)
+    Measure(TextSize),
+    /// Count UTF-8 bytes.
+    Bytes(TextOperand),
+    /// Count words separated by whitespace.
+    Words(TextOperand),
+    /// Show bytes, code points, and words together.
+    Stats(StatsArgs),
+    /// Inspect text with a group of measurement commands.
+    Inspect(InspectCommand),
 }
 
 pub fn main() -> u8 needs { std.sys.Env, std.sys.Stdio } {
+    run("", "README.md")
+}
+
+pub fn run(commit: str, docs_url: str) -> u8 needs { std.sys.Env, std.sys.Stdio } {
+    let app = cliapp.App {
+        name: "textsize",
+        version: "0.1.0",
+        commit: commit.clone(),
+        docs_url: docs_url.clone(),
+        help_on_empty: true,
+        examples: [
+            cliapp.Example {
+                invocation: "textsize 'café 🩸'",
+                description: "Count the 6 Unicode code points.",
+            },
+            cliapp.Example {
+                invocation: "textsize --bytes 'café 🩸'",
+                description: "Count the 10 UTF-8 bytes.",
+            },
+            cliapp.Example {
+                invocation: "textsize completion zsh",
+                description: "Generate a completion script for Zsh.",
+            },
+            cliapp.Example {
+                command: "bytes",
+                invocation: "textsize bytes 'café 🩸'",
+                description: "Count the 10 UTF-8 bytes.",
+            },
+            cliapp.Example {
+                command: "words",
+                invocation: "textsize words 'one  two three'",
+                description: "Count 3 words across runs of whitespace.",
+            },
+            cliapp.Example {
+                command: "stats",
+                invocation: "textsize stats --format json 'café 🩸'",
+                description: "Print all three counts as JSON.",
+            },
+            cliapp.Example {
+                command: "inspect",
+                invocation: "textsize inspect words 'one two three'",
+                description: "Count words in a string.",
+            },
+            cliapp.Example {
+                command: "inspect",
+                invocation: "textsize inspect stats 'café 🩸'",
+                description: "See bytes, code points, and words in one report.",
+            },
+            cliapp.Example {
+                command: "inspect words",
+                invocation: "textsize inspect words 'one  two three'",
+                description: "Count 3 words across runs of whitespace.",
+            },
+            cliapp.Example {
+                command: "inspect stats",
+                invocation: "textsize inspect stats --format json 'café 🩸'",
+                description: "Print all three counts as JSON.",
+            },
+        ],
+    }
+    cliapp.run<Command>(app, dispatch)
+}
+
+/// The mise-built demo ships its docs alongside the executable.
+pub fn installed_docs_url() -> str needs { std.sys.Process } {
     try {
-        let options = cli.parse_versioned_bytes<TextSize>("textsize", "0.1.0", std.os.args_bytes())?
-        let count = measure(options.text, options.bytes)
-        std.sys.Stdio.write_out("$count\n")?
+        let path = std.sys.Process.self_path()?
+        let dir = std.path.parent(path)?
+        let url = "file://"
+        std.enc.push_percent(mut url, std.path.join(dir, "README.md"), .Path)
+        url
+    } catch {
+        std.sys.IoError { .. } | std.NotFound { .. } => "README.md",
+    }
+}
+
+priv fn dispatch(command: Command) -> u8 needs { std.sys.Stdio } {
+    let output = match command {
+        Command.Measure(options) => "${measure(options.text, options.bytes)}",
+        Command.Bytes(options) => "${measure(options.text, true)}",
+        Command.Words(options) => "${count_words(options.text)}",
+        Command.Stats(options) => format_stats(stats(options.text), options.format),
+        Command.Inspect(action) => inspect_output(action),
+    }
+    try {
+        std.sys.Stdio.write_out("$output\n")?
         0
     } catch {
         std.sys.IoError { .. } => 1,
-        usage => cli.report(usage),
+    }
+}
+
+priv fn inspect_output(command: InspectCommand) -> str {
+    match command {
+        InspectCommand.Words(options) => "${count_words(options.text)}",
+        InspectCommand.Stats(options) => format_stats(stats(options.text), options.format),
+    }
+}
+
+priv fn format_stats(counts: Stats, format: OutputFormat) -> str {
+    match format {
+        OutputFormat.Text => "Bytes: ${counts.bytes}\nCode points: ${counts.code_points}\nWords: ${counts.words}",
+        OutputFormat.Json => std.json.encode(counts),
     }
 }

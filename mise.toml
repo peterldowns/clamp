@@ -1,10 +1,11 @@
 [tasks.build]
 description = "Build the textsize executable"
-run = "blood build -o ./textsize"
+run = "sh scripts/build.sh"
 
 [tasks.test]
-description = "Run the Blood tests"
-run = "blood test"
+description = "Run the Blood tests and check the built CLI"
+depends = ["build"]
+run = ["blood test", "sh scripts/test-cli.sh"]
 
 [tasks.lint]
 description = "Lint the Blood package"
