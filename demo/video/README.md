@@ -44,7 +44,7 @@ Cuts fall on a 120 BPM grid. White paper, black ink, red accents; the score is i
 | 30.5–31.0 | Blank | digital silence |
 | 31.0–34.0 | Startup time counts down; all eight libraries as bars | hit and chord, ticks slowing with the count |
 | 34.0–35.5 | Four-number summary | a lock per number |
-| 35.5–38.5 | End card with the logo | hit and chord, tail |
+| 35.5–38.5 | End card with the instrument | hit and chord, tail |
 
 ## Changing it
 

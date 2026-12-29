@@ -231,14 +231,10 @@ pub fn Teaser.build() -> Teaser needs { bloodshot.TextHost } fails { bloodshot.E
     }
 }
 
-/// The rendered instrument on a clear ground, and the logo tile. `render.sh` puts both here.
+/// The rendered instrument on a clear ground. `render.sh` puts it here.
 pub const CLAMP_SLOT: u32 = 1u32
-pub const LOGO_SLOT: u32 = 2u32
 pub fn images() -> Vec<bloodshot.ImageSpec> {
-    [
-        bloodshot.ImageSpec { slot: CLAMP_SLOT, path: "target/clamp/clamp.png" }
-        bloodshot.ImageSpec { slot: LOGO_SLOT, path: "target/clamp/logo.png" }
-    ]
+    [bloodshot.ImageSpec { slot: CLAMP_SLOT, path: "target/clamp/clamp.png" }]
 }
 
 /// The instrument driven in along its own axis, landing on `at`, then drifting on.
@@ -746,7 +742,7 @@ priv fn grid_scene(r: Teaser, mut st: bloodshot.Stage, mut v: ui.View<bloodshot.
 priv fn end_scene(r: Teaser, mut st: bloodshot.Stage, mut v: ui.View<bloodshot.PreviewMsg>, t: f32) {
     let out = 1.0 - u(t, T_FADE, T_STOP - T_FADE - 0.05)
     let scale = 0.84 * (1.10 - 0.10 * snap(t, T_END, 0.5) + 0.006 * (t - T_END))
-    st.image(LOGO_SLOT, ui.Rect.new(422.0, 40.0, 116.0, 116.0), out * u(t, T_END, 0.10))
+    st.image(CLAMP_SLOT, ui.Rect.new(395.0, 14.0, 170.0, 170.0), out * u(t, T_END, 0.10))
     let at = bloodshot.DisplaySpot { x: 480.0, y: 334.0, scale, ink: RED, alpha: out }
     glow(r.finale, mut st, v, at, 1.6 * decay(t, T_END, 0.25))
     let w = 84.0 * snap(t, T_END + 0.1, 0.4)

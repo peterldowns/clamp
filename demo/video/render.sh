@@ -13,7 +13,6 @@ esac
 cp "$here"/clamp_teaser*.blood "$BLOODSHOT_DIR/src/examples/flagship/"
 mkdir -p "$BLOODSHOT_DIR/target/clamp"
 cp "$here/../../assets/clamp-steel.png" "$BLOODSHOT_DIR/target/clamp/clamp.png"
-cp "$here/../../assets/logo.png" "$BLOODSHOT_DIR/target/clamp/logo.png"
 cd "$BLOODSHOT_DIR"
 cmd=${1:-render}
 [ $# -eq 0 ] || shift

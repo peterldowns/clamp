@@ -301,7 +301,7 @@ priv fn speed_scene(r: Tall, mut st: bloodshot.Stage, mut v: ui.View<bloodshot.P
 
 priv fn end_scene(r: Tall, mut st: bloodshot.Stage, mut v: ui.View<bloodshot.PreviewMsg>, t: f32) {
     let out = 1.0 - bloodshot.clamp_teaser.u(t, T_FADE, T_STOP - T_FADE - 0.05)
-    st.image(bloodshot.clamp_teaser.LOGO_SLOT, ui.Rect.new(165.0, 200.0, 210.0, 210.0), out * bloodshot.clamp_teaser.u(t, T_END, 0.10))
+    st.image(bloodshot.clamp_teaser.CLAMP_SLOT, ui.Rect.new(130.0, 158.0, 280.0, 280.0), out * bloodshot.clamp_teaser.u(t, T_END, 0.10))
     let scale = 0.80 * (1.10 - 0.10 * bloodshot.clamp_teaser.snap(t, T_END, 0.5) + 0.006 * (t - T_END))
     bloodshot.clamp_teaser.glow(r.base.finale, mut st, v, bloodshot.DisplaySpot { x: CX, y: 602.0, scale, ink: bloodshot.clamp_teaser.RED, alpha: out }, 1.6 * bloodshot.clamp_teaser.decay(t, T_END, 0.25))
     let w = 84.0 * bloodshot.clamp_teaser.snap(t, T_END + 0.1, 0.4)
