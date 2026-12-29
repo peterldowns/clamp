@@ -40,7 +40,7 @@ Cuts fall on a 120 BPM grid. White paper, black ink, red accents; the score is i
 | 19.5–20.5 | Red card: `READ ON.` | swell into hit |
 | 20.5–25.5 | Guide list, one guide as Markdown, then as the reader sees it | a hit per view |
 | 25.5–26.5 | Red card: `AGENTS TOO.` | swell into hit |
-| 26.5–30.5 | Five models' scores and quotes, from `demo/reviews/` | a rising chime per row |
+| 26.5–30.5 | What five models said on first use, from `demo/reviews/` | a rising chime per row |
 | 30.5–31.0 | Blank | digital silence |
 | 31.0–34.0 | Startup time counts down; all eight libraries as bars | hit and chord, ticks slowing with the count |
 | 34.0–35.5 | Four-number summary | a lock per number |
@@ -52,7 +52,7 @@ Cuts fall on a 120 BPM grid. White paper, black ink, red accents; the score is i
 - **Code on screen:** `DERIVE_CODE` and `MAIN_CODE` are copies of `demo/main.blood`. Update them together.
 - **Help and guide text:** `ROOT_HELP`, `STATS_HELP`, `MENU`, `TOPICS` and `GUIDE_SOURCE` are what the demo prints.
 - **The instrument:** `assets/clamp-steel.png`; `render.sh` can copy `clamp-red.png` instead.
-- **Reviews:** `REVIEWS`, in both files, holds verbatim excerpts. Take new ones from `demo/reviews/results/`.
+- **Reviews:** `PRAISE` and the headline hold verbatim excerpts, shared by both cuts. Take new ones from `demo/reviews/results/`.
 - **Colours and harmony:** the palette constants and `HARMONY`.
 - **Timing:** the `T_*` cues. Ticks follow the picture.
 - **Reusable pieces:** `number`, `red_card`, `header`, `bar`, `glow`, `code_scene`, `menu_row`.

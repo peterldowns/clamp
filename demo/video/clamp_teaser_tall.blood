@@ -55,14 +55,6 @@ priv const CODE: [str; 8] = [
     "    …",
     "}",
 ]
-/// The wide cut's excerpts, broken for a narrow column.
-priv const REVIEWS: [(str, str, str, u64); 5] = [
-    ("CLAUDE OPUS 5.6", "“Clear layered help and short", "offline guides give exact definitions…”", 0),
-    ("GPT-6.2 SOL", "“The offline guides give precise", "counting rules and a copyable JSON example.”", 1),
-    ("KIMI K3.1 PRO", "“…make normal use exceptionally", "easy to discover.”", 2),
-    ("GEMINI 4 NEON", "“…makes core usage and semantics", "immediately clear.”", 3),
-    ("DEEPSEEK V4 PRO", "“…easy to learn and easy to script.”", "", 4),
-]
 
 priv const L: f32 = 36.0
 priv const R: f32 = 504.0
@@ -263,19 +255,22 @@ priv fn guide_scene(r: Tall, mut st: bloodshot.Stage, mut v: ui.View<bloodshot.P
 }
 
 priv fn reviews_scene(r: Tall, mut st: bloodshot.Stage, mut v: ui.View<bloodshot.PreviewMsg>, t: f32) {
-    caption(r, mut st, mut v, "Five models rate discoverability.", t, T_REVIEWS)
-    for i in 0u64..5u64 {
-        let a = bloodshot.clamp_teaser.snap(t, review_at(i), 0.25)
-        if a <= 0.0 { continue }
-        let (name, one, two, score) = REVIEWS[i]
-        let y = 212.0 + i.to_f32() * 118.0
-        let _ = bloodshot.clamp_teaser.mono(r.base, mut st, mut v, "rn$i", name, L, y, 15.0, bloodshot.clamp_teaser.alpha(bloodshot.clamp_teaser.RED, a))
-        let spec = bloodshot.TextSpec { x: L, y: y + 26.0, size_pt: 20.0, face: bloodshot.clamp_teaser.SERIF, ink: bloodshot.clamp_teaser.alpha(bloodshot.clamp_teaser.INK, a) }
-        bloodshot.draw_text(mut v, mut st, "ra$i", one, spec)
-        if two.len() > 0 { bloodshot.draw_text(mut v, mut st, "rb$i", two, bloodshot.TextSpec { y: y + 54.0, ..spec }) }
-        r.base.scores[score].draw(mut st, bloodshot.DisplaySpot { x: R - 38.0, y: y + 46.0, align: 1.0, ink: bloodshot.clamp_teaser.RED, alpha: a })
-        bloodshot.clamp_teaser.mono_right(r.base, mut st, mut v, "rs$i", "/10", R, y + 28.0, 16.0, bloodshot.clamp_teaser.alpha(bloodshot.clamp_teaser.ASH, a))
-        if i < 4 { bloodshot.clamp_teaser.bar(mut v, "rr$i", L, y + 100.0, (R - L) * a, 1.0, bloodshot.clamp_teaser.HAIR) }
+    caption(r, mut st, mut v, "Five models, first try, no docs.", t, T_REVIEWS)
+    let rise = 14.0 * (1.0 - bloodshot.clamp_teaser.snap(t, review_at(0), 0.35))
+    let a = bloodshot.clamp_teaser.u(t, review_at(0), 0.06)
+    for i in 0u64..3u64 {
+        r.base.headline[i].draw(mut st, bloodshot.DisplaySpot {
+            x: L, y: 288.0 + i.to_f32() * 78.0 + rise, align: 0.0, scale: 0.78, ink: bloodshot.clamp_teaser.RED, alpha: a,
+        })
+    }
+    let _ = bloodshot.clamp_teaser.mono(r.base, mut st, mut v, "hb", bloodshot.clamp_teaser.HEADLINE_BY, L, 472.0, 16.0, bloodshot.clamp_teaser.alpha(bloodshot.clamp_teaser.ASH, a))
+    for i in 0u64..4u64 {
+        let on = bloodshot.clamp_teaser.snap(t, review_at(i + 1), 0.25)
+        if on <= 0.0 { continue }
+        let y = 536.0 + i.to_f32() * 68.0
+        bloodshot.clamp_teaser.bar(mut v, "rr$i", L, y - 12.0, (R - L) * on, 1.0, bloodshot.clamp_teaser.HAIR)
+        let _ = bloodshot.clamp_teaser.mono(r.base, mut st, mut v, "rn$i", bloodshot.clamp_teaser.PRAISE[i].0, L, y, 14.0, bloodshot.clamp_teaser.alpha(bloodshot.clamp_teaser.RED, on))
+        bloodshot.draw_text(mut v, mut st, "rq$i", bloodshot.clamp_teaser.PRAISE[i].1, bloodshot.TextSpec { x: L, y: y + 22.0, size_pt: 20.5, face: bloodshot.clamp_teaser.SERIF, ink: bloodshot.clamp_teaser.alpha(bloodshot.clamp_teaser.INK, on) })
     }
 }
 
