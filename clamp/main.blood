@@ -160,7 +160,8 @@ priv fn help_header(app: App) -> str {
 }
 
 priv fn completion_help(spec: cli.Spec) -> u8 needs { std.sys.Env, std.sys.Stdio } {
-    let out = "Generate a shell completion script.\n\nUsage: ${spec.command_name(cli.ROOT_CMD)} completion <bash|zsh|fish>\n"
+    let name = spec.command_name(cli.ROOT_CMD)
+    let out = "Generate a shell completion script.\n\nUsage: $name completion <bash|zsh|fish>\n\n${install_help(name)}"
     write_output(if use_color(1) { color_help(out) } else { out })
 }
 

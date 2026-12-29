@@ -68,13 +68,39 @@ priv fn completion_script(name: str, shell: cli.Shell) -> Option<str> {
         return .None
     }
     if name.is_empty() || name.starts_with("-") { return .None }
-    let template = match shell {
-        cli.Shell.Bash => BASH_COMPLETION,
-        cli.Shell.Zsh => ZSH_COMPLETION,
-        cli.Shell.Fish => FISH_COMPLETION,
+    let (template, steps) = match shell {
+        cli.Shell.Bash => (BASH_COMPLETION, BASH_INSTALL),
+        cli.Shell.Zsh => (ZSH_COMPLETION, ZSH_INSTALL),
+        cli.Shell.Fish => (FISH_COMPLETION, FISH_INSTALL),
     }
-    .Some(template.replace("@NAME@", name).replace("@IDENT@", ident))
+    let notes = "#\n# To install:\n"
+    for line in steps.split("\n") { notes.push("#   $line\n") }
+    notes.push("# Then open a new shell.\n")
+    .Some(template.replace("@INSTALL@\n", notes).replace("@NAME@", name).replace("@IDENT@", ident))
 }
+
+/// The same steps the scripts carry in their comments, for `completion --help`.
+priv fn install_help(name: str) -> str {
+    let out = "Install:\n"
+    for (shell, steps) in [("Bash", BASH_INSTALL), ("Zsh", ZSH_INSTALL), ("Fish", FISH_INSTALL)] {
+        out.push("\n$shell:\n")
+        for line in steps.split("\n") { out.push("  $line\n") }
+    }
+    out.push("\nThen open a new shell. $name must be on your PATH.\n")
+    out.replace("@NAME@", name)
+}
+
+priv const BASH_INSTALL: str = r#"@NAME@ completion bash > ~/.@NAME@-completion.bash
+echo 'source ~/.@NAME@-completion.bash' >> ~/.bashrc"#
+
+priv const ZSH_INSTALL: str = r#"mkdir -p ~/.zfunc
+@NAME@ completion zsh > ~/.zfunc/_@NAME@
+# Add to ~/.zshrc, with fpath before any compinit call already there:
+fpath=(~/.zfunc $fpath)
+autoload -Uz compinit && compinit"#
+
+priv const FISH_INSTALL: str = r#"mkdir -p ~/.config/fish/completions
+@NAME@ completion fish > ~/.config/fish/completions/@NAME@.fish"#
 
 priv fn completion_shell(word: std.bytes.Bytes) -> Option<cli.Shell> {
     let parsed = try {
@@ -92,6 +118,7 @@ priv fn completion_shell(word: std.bytes.Bytes) -> Option<cli.Shell> {
 // Keep the native Bash function and its registrations inside a subshell so each Tab
 // goes through this wrapper. NUL separators preserve spaces in completed values.
 priv const BASH_COMPLETION: str = r#"# Dynamic Bash completion for @NAME@
+@INSTALL@
 __clamp_@IDENT@() {
     local candidate
     COMPREPLY=()
@@ -113,6 +140,7 @@ complete -o default -F __clamp_@IDENT@ '@NAME@'
 // Zsh's native completion calls _arguments in the active completion function.
 priv const ZSH_COMPLETION: str = r#"#compdef @NAME@
 # Dynamic Zsh completion for @NAME@
+@INSTALL@
 local clamp_rules
 clamp_rules=$(command "$words[1]" __complete zsh 2>/dev/null) || { _files; return; }
 eval "$clamp_rules"
@@ -121,6 +149,7 @@ eval "$clamp_rules"
 // Use a clean child registry so loading fresh rules cannot replace the installed
 // wrapper or recursively autoload it. Keep the current command line as a single argument.
 priv const FISH_COMPLETION: str = r#"# Dynamic Fish completion for @NAME@
+@INSTALL@
 function __clamp_@IDENT@
     set -l tokens (commandline -opc)
     set -q tokens[1]; or return

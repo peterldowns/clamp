@@ -40,8 +40,9 @@ ship completion fish > ~/.config/fish/completions/ship.fish
 
 Open a new shell afterward.
 
-The program itself only prints the script. If you publish a CLI, include these
-steps in its own README or in a [guide](guides.md).
+Your users get these steps from the program, with its own name filled in:
+`ship completion --help` lists all three shells, and each script starts with a
+comment for its own. clamp prints the script and never edits shell files itself.
 
 ## How it stays current
 

@@ -283,6 +283,11 @@ test "completion installation is command-independent and its provider is live fo
             assert bootstrap.code == 0
             assert bootstrap.err == ""
             assert bootstrap.out.contains("__complete $shell")
+            assert bootstrap.out.contains("# To install:\n#   ")
+            assert bootstrap.out.contains("fixture completion $shell > ~/.")
+            assert !bootstrap.out.contains("@NAME@") && !bootstrap.out.contains("@INSTALL@")
+            // Zsh only autoloads a completion file whose first line is its #compdef tag.
+            if shell == "zsh" { assert bootstrap.out.starts_with("#compdef fixture\n") }
             assert !bootstrap.out.contains("Show a value")
             assert !bootstrap.out.contains("--format")
             assert !bootstrap.out.contains("\u{1b}[")
@@ -317,6 +322,10 @@ test "completion help and invalid requests stay off the dispatch path" {
         assert !help.out.contains("Docs: ")
         assert !help.out.contains("Version: ")
         assert help.out.contains("fixture completion <bash|zsh|fish>")
+        assert help.out.contains("\nBash:\n  fixture completion bash > ~/.fixture-completion.bash\n")
+        assert help.out.contains("  fixture completion zsh > ~/.zfunc/_fixture\n")
+        assert help.out.contains("  fixture completion fish > ~/.config/fish/completions/fixture.fish\n")
+        assert !help.out.contains("@NAME@")
         assert fixture(["completion", "--help"])?.out == help.out
 
         let invalid = fixture(["completion", "unknown"])?
