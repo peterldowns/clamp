@@ -1,0 +1,105 @@
+/// The program shown in the clamp teaser: one enum and one call to `clamp.run`.
+namespace demo
+
+@derive(cli.Command)
+pub enum Command {
+    /// Count UTF-8 bytes.
+    Bytes(TextOperand),
+    /// Count words separated by whitespace.
+    Words(TextOperand),
+    /// Show bytes, code points, and words together.
+    Stats(StatsArgs),
+}
+
+pub fn main() -> u8 needs { std.sys.Env, std.sys.Stdio } {
+    let app = clamp.App {
+        name: "textsize",
+        version: "0.1.0",
+        guides: guides(),
+    }
+    clamp.run<Command>(app, dispatch)
+}
+
+@derive(cli.Command)
+pub struct TextOperand {
+    @cli.Command(positional: true, help: "Text to measure")
+    text: str,
+}
+
+@derive(Copy, cli.Value)
+pub enum OutputFormat { Text, Json }
+
+@derive(cli.Command)
+pub struct StatsArgs {
+    @cli.Command(short: "f", default: "text", help: "Output format")
+    format: OutputFormat,
+    @cli.Command(positional: true, help: "Text to measure")
+    text: str,
+}
+
+priv fn dispatch(command: Command) -> u8 needs { std.sys.Stdio } {
+    let output = match command {
+        Command.Bytes(o) => "${o.text.len()}",
+        Command.Words(o) => "${measure(o.text).words}",
+        Command.Stats(o) => format_stats(measure(o.text), o.format),
+    }
+    std.sys.Stdio.write_out("$output\n") catch { std.sys.IoError { .. } => return 1 }
+    0
+}
+
+@derive(Copy, std.Json)
+priv struct Counts {
+    bytes: u64,
+    code_points: u64,
+    words: u64,
+}
+
+priv fn measure(text: str) -> Counts {
+    let counts = Counts { bytes: text.len(), code_points: 0, words: 0 }
+    let in_word = false
+    for ch in text.chars() {
+        counts.code_points += 1
+        let space = std.text.is_whitespace(ch)
+        if !space && !in_word { counts.words += 1 }
+        in_word = !space
+    }
+    counts
+}
+
+priv fn format_stats(counts: Counts, format: OutputFormat) -> str {
+    match format {
+        OutputFormat.Text => "Bytes: ${counts.bytes}\nCode points: ${counts.code_points}\nWords: ${counts.words}",
+        OutputFormat.Json => std.json.encode(counts),
+    }
+}
+
+priv fn guides() -> Vec<clamp.GuideTopic> {
+    [
+        clamp.GuideTopic { topic: "overview", summary: "Get started with textsize.", markdown: r##"# Getting started with textsize
+
+Run `textsize bytes 'café 🩸'` to count UTF-8 bytes, or `textsize stats 'café 🩸'`
+to see bytes, code points, and words together.
+
+Run `textsize guide list` to find more topics.
+"## },
+        clamp.GuideTopic { topic: "measurements", summary: "Understand bytes, code points, and words.", markdown: r##"# Measurements
+
+- **Bytes** count the UTF-8 encoding. `é` takes two bytes.
+- **Code points** count Unicode scalars. A combining mark is a separate code point.
+- **Words** count runs of non-whitespace characters. Runs of Unicode whitespace
+  separate words.
+
+Try `textsize stats 'café 🩸'` for an example with all three counts.
+"## },
+        clamp.GuideTopic { topic: "output", summary: "Use text or JSON output.", markdown: r##"# Output formats
+
+The stats command prints a labeled text report by default. Use `--format json`
+to get an object with numeric `bytes`, `code_points`, and `words` fields.
+
+```console
+textsize stats --format json 'café 🩸'
+{"bytes":10,"code_points":6,"words":2}
+```
+"## },
+    ]
+}
