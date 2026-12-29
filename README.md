@@ -102,6 +102,7 @@ For more information, try '--help'.
 - **Version with a commit.** Pass your build's commit and `--version` prints
   `1.0.0+commit.a1b2c3d`.
 - **In-memory tests.** Run your whole CLI in a Blood test, with no built binary.
+  Another test can report examples and headings that name a command you renamed.
   [Testing](docs/testing.md)
 
 Argument parsing, the base help text, and typo tips come from Blood's standard

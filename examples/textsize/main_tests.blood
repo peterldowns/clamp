@@ -58,3 +58,9 @@ test "textsize supplies its own examples for root and inspect help" {
         assert std.sys.Stdio.Capture.stderr_text()? == ""
     }
 }
+
+test "examples and command groups name real commands" {
+    let guides: Vec<clamp.GuideTopic> = [clamp.GuideTopic { topic: "overview", summary: "Start here.", markdown: "# Overview" }]
+    let stale = clamp.stale_references<Command>(app("testrev", "README.md", move guides))
+    std.r#test.assert_eq_str("stale references", std.text.join(stale, "\n"), "")
+}

@@ -1,0 +1,28 @@
+namespace clamp
+
+/// List each command path in `App.examples` and `App.command_groups` that names no command, for a
+/// test to compare with an empty list. `run` leaves these out of help without an error. Paths
+/// resolve as they do in `run`: aliases count, and so do `completion` and, when the app has
+/// guides, `guide`. The text of `Example.invocation` isn't checked.
+pub fn stale_references<T: cli.Command>(app: App) -> Vec<str> {
+    let spec = guide_spec(app, cli.describe<T>(app.name))
+    let _ = completion_command(mut spec)
+    let stale: Vec<str> = []
+    for example in app.examples {
+        if find_command(spec, example.command) is .None {
+            stale.push("example \"${example.invocation}\": no command '${example.command}'")
+        }
+    }
+    for group in app.command_groups {
+        let .Some(parent) = find_command(spec, group.parent) else {
+            stale.push("command group \"${group.title}\": no parent command '${group.parent}'")
+            continue
+        }
+        for name in group.commands {
+            if spec.find_child(parent, name).is_some() { continue }
+            let path = if group.parent.is_empty() { name.clone() } else { "${group.parent} $name" }
+            stale.push("command group \"${group.title}\": no command '$path'")
+        }
+    }
+    stale
+}

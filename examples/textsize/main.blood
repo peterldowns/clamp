@@ -64,7 +64,12 @@ pub fn main() -> u8 needs { std.sys.Env, std.sys.Stdio, std.sys.Fs } {
 }
 
 pub fn run(commit: str, docs_url: str, move guides: Vec<clamp.GuideTopic> = []) -> u8 needs { std.sys.Env, std.sys.Stdio } {
-    let app = clamp.App {
+    clamp.run<Command>(app(commit, docs_url, move guides), dispatch)
+}
+
+/// The help text, examples and guides, apart from `run` so a test can check their command names.
+priv fn app(commit: str, docs_url: str, move guides: Vec<clamp.GuideTopic>) -> clamp.App {
+    clamp.App {
         name: "textsize",
         version: "0.1.0",
         commit: commit.clone(),
@@ -130,7 +135,6 @@ pub fn run(commit: str, docs_url: str, move guides: Vec<clamp.GuideTopic> = []) 
             },
         ],
     }
-    clamp.run<Command>(app, dispatch)
 }
 
 /// Find this example's README relative to the built executable.

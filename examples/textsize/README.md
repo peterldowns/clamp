@@ -43,7 +43,8 @@ built executable with [scripts/test-cli.sh](scripts/test-cli.sh).
   commit. It adds `.dirty` when the checkout has uncommitted changes and uses
   `unknown` without Git. It generates `release_main.blood`, which Git ignores.
 - [main_tests.blood](main_tests.blood) runs the program in memory through
-  `clamp.run`.
+  `clamp.run`. It also checks that every example and command group names a real
+  command.
 
 To preview guide edits without a build, run this from `examples/textsize`:
 

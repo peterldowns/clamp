@@ -81,6 +81,10 @@ An `Example` shows on one help page. Leave out `command` for root help, or set i
 to the full path of a command, such as `"logs show"`. `description` is optional.
 Examples work on `completion` and `guide` too.
 
+An example or command group that names a command your program doesn't have is
+left out of help without an error. To catch that after a rename, call
+`clamp.stale_references` [from a test](testing.md#check-command-names).
+
 ## Version
 
 `ship --version` prints `1.4.0+commit.a1b2c3d`. Without a `commit`, it prints

@@ -31,5 +31,33 @@ To run the program more than once in a test, call `std.sys.Env.Test.clear_args()
 and `std.sys.Stdio.Capture.clear_stdout()` in between. To check colored output,
 call `std.sys.Stdio.Capture.set_tty(true)`.
 
+## Check command names
+
+`App.examples` and `App.command_groups` name commands as text, so the compiler
+can't tell when a rename leaves one behind. `clamp.stale_references` lists every
+command path in them that your program doesn't have. Put the `clamp.App` in a
+function of its own and compare the list with nothing:
+
+```blood
+test "examples and command groups name real commands" {
+    let stale = clamp.stale_references<Command>(app())
+    std.r#test.assert_eq_str("stale references", std.text.join(stale, "\n"), "")
+}
+```
+
+If `Hello` becomes `Welcome` and an example keeps `command: "hello"`, the test
+fails with this message:
+
+```text
+example "greet hello --style loud Ada": no command 'hello'
+```
+
+For a group, the message gives its title: `command group "People": no command
+'hello'`. Aliases and `completion` count as commands, and so does `guide` when
+the app has guides. The function checks `command`, `commands`, and `parent`. It
+doesn't read the text of `invocation`.
+
+## More examples
+
 The [textsize tests](../examples/textsize/main_tests.blood) and
 [clamp's own tests](../clamp/main_tests.blood) have more examples.

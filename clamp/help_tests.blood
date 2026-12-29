@@ -166,6 +166,66 @@ test "guide help names the topic it opens by default" {
     }
 }
 
+/// The README's `greet` commands after renaming `Hello` to `Welcome`.
+@derive(Copy, cli.Command)
+priv enum RenamedCommand {
+    /// Greet someone by name.
+    Welcome,
+    /// Say goodbye.
+    Bye,
+}
+
+test "stale references report an example left behind by a renamed command" {
+    provide { std.sys.Env.Test, std.sys.Stdio.Capture } {
+        let app = App {
+            name: "greet",
+            version: "1.0.0",
+            examples: [Example { command: "hello", invocation: "greet hello --style loud Ada" }],
+        }
+        let stale = stale_references<RenamedCommand>(app)
+        assert stale.len() == 1
+        std.r#test.assert_eq_str("stale", stale[0], "example \"greet hello --style loud Ada\": no command 'hello'")
+        assert !invoke<RenamedCommand>(app, ["welcome", "--help"], |_| { 0 })?.out.contains("Examples:")
+
+        app.examples[0].command = "welcome"
+        assert stale_references<RenamedCommand>(app).is_empty()
+        assert invoke<RenamedCommand>(app, ["welcome", "--help"], |_| { 0 })?.out.contains("Examples:")
+    }
+}
+
+test "stale references name the path and where it came from" {
+    let app = App {
+        name: "greet",
+        version: "1.0.0",
+        examples: [
+            Example { command: "hello", invocation: "greet hello --style loud Ada" },
+            Example { invocation: "greet" },
+            Example { command: "cp", invocation: "greet cp" },
+            Example { command: "copy now", invocation: "greet copy now" },
+            Example { command: "completion", invocation: "greet completion zsh" },
+            Example { command: "guide", invocation: "greet guide" },
+        ],
+        command_groups: [
+            CommandGroup { title: "People", commands: ["hello", "copy", "completion", "guide"] },
+            CommandGroup { title: "Lost", parent: "hello", commands: ["one"] },
+            CommandGroup { title: "Nested", parent: "copy", commands: ["two"] },
+        ],
+    }
+    let stale = stale_references<HintCommand>(app)
+    std.r#test.assert_eq_str("stale references", std.text.join(stale, "\n"), r#"example "greet hello --style loud Ada": no command 'hello'
+example "greet copy now": no command 'copy now'
+example "greet guide": no command 'guide'
+command group "People": no command 'hello'
+command group "People": no command 'guide'
+command group "Lost": no parent command 'hello'
+command group "Nested": no command 'copy two'"#)
+
+    app.guides = hint_app().guides
+    app.show_completion = false
+    assert stale_references<HintCommand>(app).len() == 5
+    assert stale_references<HintCommand>(hint_app()).is_empty()
+}
+
 // grouped_help reads this text. If a Blood upgrade changes it, this test shows the difference and
 // clamp prints std.cli's ungrouped page until grouped_help is updated.
 test "std.cli renders command rows in the format grouped help reads" {
