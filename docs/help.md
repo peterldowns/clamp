@@ -72,6 +72,9 @@ To group the children of a subcommand, set `parent` to its path, such as
 `App.command_groups` applies to commands. To give an option its own heading, use
 the `section` [attribute](commands.md#attributes).
 
+clamp regroups the command rows that `std.cli` prints. If those rows don't match
+your commands, it prints them ungrouped under `Commands`.
+
 ## Examples
 
 An `Example` shows on one help page. Leave out `command` for root help, or set it

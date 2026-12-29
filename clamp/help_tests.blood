@@ -34,3 +34,55 @@ priv enum HintCommand {
     @cli.Command(hidden: true)
     Repair(HintArgs),
 }
+
+priv fn hint_app() -> App {
+    App {
+        name: "sh",
+        version: "1.2.3",
+        command_groups: [CommandGroup { title: "Builds", commands: ["move", "repair"] }],
+        guides: [GuideTopic { topic: "overview", summary: "Start here.", markdown: "# Start\n" }],
+        examples: [
+            Example { command: "completion", invocation: "sh completion zsh", description: "Print the Zsh script." },
+            Example { command: "guide", invocation: "sh guide overview" },
+        ],
+    }
+}
+
+// grouped_help reads this text. If a Blood upgrade changes it, this test shows the difference and
+// clamp prints std.cli's ungrouped page until grouped_help is updated.
+test "std.cli renders command rows in the format grouped help reads" {
+    let spec = cli.describe<HintCommand>("sh")
+    std.r#test.assert_eq_str("std.cli help", cli.help(spec, cli.ROOT_CMD, .All), STD_HELP)
+    let .Some(grouped) = grouped_help(hint_app(), spec, cli.usage(spec, cli.ROOT_CMD), STD_HELP) else {
+        assert false
+        return
+    }
+    std.r#test.assert_eq_str("grouped help", grouped, GROUPED_HELP)
+}
+
+test "grouped help keeps std.cli's page when the text has another shape" {
+    let spec = cli.describe<HintCommand>("sh")
+    let usage = cli.usage(spec, cli.ROOT_CMD)
+    let changes: Vec<(str, str)> = [
+        ("Commands:\n", "COMMANDS\n"),
+        ("Commands:\n", "Commands:\n\n"),
+        ("Usage: sh <COMMAND>", "usage: sh <COMMAND>"),
+        ("  copy, cp  Copy", "- copy, cp  Copy"),
+        ("  copy, cp  Copy", "    copy, cp  Copy"),
+        ("  copy, cp  Copy", "  cp, copy  Copy"),
+        ("  copy, cp  Copy", "  [copy] cp  Copy"),
+        ("  copy, cp  Copy a build.\n", ""),
+        ("  repair    Repair", "  copy      Repair"),
+        ("            \n", "\n"),
+        ("            The old", "The old"),
+    ]
+    for (from, to) in changes {
+        let text = STD_HELP.replace(from, to)
+        assert text != STD_HELP
+        std.r#test.assert_msg(grouped_help(hint_app(), spec, usage, text) is .None, "regrouped after '$from' became '$to'")
+    }
+}
+
+priv const STD_HELP: str = "Commands for checking help.\n\nUsage: sh <COMMAND>\n\nCommands:\n  copy, cp  Copy a build.\n  move      Move a build.\n            \n            The old one is removed.\n  repair    Repair the store.\n\nOptions:\n  -h, --help  Print help\n"
+
+priv const GROUPED_HELP: str = "Commands for checking help.\n\nUsage: sh <COMMAND>\n\nBuilds:\n  move      Move a build.\n            \n            The old one is removed.\n  repair    Repair the store.\n\nCommands:\n  copy, cp  Copy a build.\n\nOptions:\n  -h, --help  Print help\n"

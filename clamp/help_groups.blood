@@ -13,17 +13,20 @@ priv struct CommandSection {
     rows: str = "",
 }
 
-/// Reuse std.cli's rendered rows so aliases, wrapping, and help tiers still
-/// come from the command spec. Replace only the section after its usage block.
+/// std.cli doesn't expose a command's help text or aliases, so move the rows it rendered under
+/// the group headings. Return `.None`, which prints std.cli's own page, unless the text has the
+/// expected shape and its rows match the commands in the spec.
 priv fn grouped_help(app: App, spec: cli.Spec, usage: str, text: str) -> Option<str> {
     if app.command_groups.is_empty() { return .None }
 
     let sections: Vec<CommandSection> = [CommandSection { title: "Commands" }]
     let section_by_command: Map<str, u64> = Map.new()
+    let parent_id = cli.ROOT_CMD
     for group in app.command_groups {
         if group.title.trim().is_empty() { continue }
         let .Some(parent) = find_command(spec, group.parent) else { continue }
         if cli.usage(spec, parent) != usage { continue }
+        parent_id = parent
         let index = sections.len()
         for name in group.commands {
             let .Some(command) = spec.find_child(parent, name) else { continue }
@@ -41,17 +44,29 @@ priv fn grouped_help(app: App, spec: cli.Spec, usage: str, text: str) -> Option<
     let title_at = start + usage.len() + 2
     let rows_at = start + marker.len()
     let end = std.text.find_from(text, "\n\n", rows_at) catch { std.NotFound { .. } => text.len() }
+    // An indented line after the blank one means the section didn't end there.
+    if end < text.len() && text[end + 2..].starts_with(" ") { return .None }
+    let seen: Set<str> = Set.new()
     let section = 0u64
     for line in text[rows_at..end].lines() {
-        if line.starts_with("  ") && !line.starts_with("   ") {
+        if !line.starts_with("  ") { return .None }
+        if !line.starts_with("   ") {
             // std.cli prints the canonical name before its first space or alias comma.
             let bytes: [u8] = line
             let space = std.bytes.find_byte(bytes, 2, bytes.len, ' ')
             let name_end = std.bytes.find_byte(bytes, 2, space, ',')
-            section = section_by_command.get_cloned(line[2..name_end]) ?? 0u64
+            let name = line[2..name_end]
+            let .Some(command) = spec.find_child(parent_id, name) else { return .None }
+            if spec.command_name(command) != name || seen.contains(name) { return .None }
+            seen.insert(name.clone())
+            section = section_by_command.get_cloned(name) ?? 0u64
+        } else if seen.len() == 0 {
+            return .None
         }
         sections[section].rows.push("$line\n")
     }
+
+    if !has_every_row(spec, parent_id, seen) { return .None }
 
     let out = text[..title_at].clone()
     let grouped = false
@@ -69,4 +84,20 @@ priv fn grouped_help(app: App, spec: cli.Spec, usage: str, text: str) -> Option<
     // original boundary already supplied that separator.
     if end < text.len() { out.push(text[end + 2..]) }
     .Some(out)
+}
+
+/// Whether `seen` has every visible child of `parent`. The spec keeps `hidden` by position and
+/// not by id, so skip a name that is hidden under any parent.
+priv fn has_every_row(spec: cli.Spec, parent: cli.CmdId, seen: Set<str>) -> bool {
+    let hidden: Set<str> = Set.new()
+    for command in spec.cmds {
+        if command.hidden { hidden.insert(command.name.clone()) }
+    }
+    for command in spec.cmds {
+        if command.name.is_empty() || hidden.contains(command.name) || seen.contains(command.name) { continue }
+        if spec.find_child(parent, command.name) is .Some(child) && spec.command_name(child) == command.name {
+            return false
+        }
+    }
+    true
 }
