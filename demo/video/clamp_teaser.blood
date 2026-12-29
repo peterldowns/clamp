@@ -1,4 +1,4 @@
-/// clamp teaser. 25 seconds at 120 BPM: the jaws close on "cli-amped" and leave CLAMP.
+/// clamp teaser. 38.5 seconds at 120 BPM: the jaws close on "cli-amped" and leave CLAMP.
 /// Stage coordinates: 960 x 540 points. Picture and sound read the same cue functions.
 namespace bloodshot.clamp_teaser
 
@@ -49,6 +49,55 @@ priv const TOPICS: [(str, str); 3] = [
     ("output", "Use text or JSON output."),
 ]
 
+/// `textsize --help` and `textsize stats --help`, as the demo binary prints them.
+priv const ROOT_HELP: [str; 15] = [
+    "Version: 0.1.0",
+    "",
+    "Usage: textsize <COMMAND>",
+    "",
+    "Commands:",
+    "  bytes       Count UTF-8 bytes.",
+    "  words       Count words separated by whitespace.",
+    "  stats       Show bytes, code points, and words together.",
+    "  completion  Generate a shell completion script.",
+    "  guide       Read the offline guides.",
+    "",
+    "Options:",
+    "  -h, --help     Print help",
+    "  -V, --version  Print version",
+    "",
+]
+priv const STATS_HELP: [str; 10] = [
+    "Show bytes, code points, and words together.",
+    "",
+    "Usage: textsize stats [OPTIONS] <TEXT>",
+    "",
+    "Arguments:",
+    "  <TEXT>  Text to measure",
+    "",
+    "Options:",
+    "  -f, --format <FORMAT>  Output format [default: text] [possible values: text, json]",
+    "  -h, --help             Print help",
+]
+/// The guide as written, before clamp renders it.
+priv const GUIDE_SOURCE: [str; 6] = [
+    "# Measurements",
+    "",
+    "- **Bytes** count the UTF-8 encoding. `é` takes two bytes.",
+    "- **Code points** count Unicode scalars. A combining mark is a separate code point.",
+    "- **Words** count runs of non-whitespace characters. Runs of Unicode whitespace",
+    "  separate words.",
+]
+
+/// Verbatim excerpts and scores from demo/reviews/results, one blind run per model.
+priv const REVIEWS: [(str, str, str); 5] = [
+    ("CLAUDE OPUS 5.6", "“Clear layered help and short offline guides give exact definitions…”", "8"),
+    ("GPT-6.2 SOL", "“The offline guides give precise counting rules and a copyable JSON example.”", "8"),
+    ("KIMI K3.1 PRO", "“…make normal use exceptionally easy to discover.”", "8"),
+    ("GEMINI 4 NEON", "“…makes core usage and semantics immediately clear.”", "7"),
+    ("DEEPSEEK V4 PRO", "“…easy to learn and easy to script.”", "7"),
+]
+
 // ── Cues (seconds) ─────────────────────────────────────────────────────────────────────────────
 
 priv const T_HIT: f32 = 1.5
@@ -56,18 +105,24 @@ priv const T_REPLACED: f32 = 3.0
 priv const T_RIVALS: f32 = 4.0
 priv const T_DERIVE: f32 = 6.0
 priv const T_MAIN: f32 = 8.0
-priv const T_TAB: f32 = 10.0
-priv const T_SHELL: f32 = 11.0
-priv const T_GUIDE: f32 = 14.5
-priv const T_BLACK: f32 = 17.0
-priv const T_SPEED: f32 = 17.5
-priv const T_GRID: f32 = 20.5
-priv const T_END: f32 = 22.0
-priv const T_FADE: f32 = 24.5
-priv const T_STOP: f32 = 25.0
+priv const T_HELPCARD: f32 = 10.0
+priv const T_HELP: f32 = 11.0
+priv const T_FLAGS: f32 = 13.0
+priv const T_TAB: f32 = 15.0
+priv const T_SHELL: f32 = 16.0
+priv const T_READ: f32 = 19.5
+priv const T_GUIDE: f32 = 20.5
+priv const T_AGENTS: f32 = 25.5
+priv const T_REVIEWS: f32 = 26.5
+priv const T_BLANK: f32 = 30.5
+priv const T_SPEED: f32 = 31.0
+priv const T_GRID: f32 = 34.0
+priv const T_END: f32 = 35.5
+priv const T_FADE: f32 = 38.0
+priv const T_STOP: f32 = 38.5
 
-priv fn cuts() -> [f32; 11] {
-    [T_REPLACED, T_RIVALS, T_DERIVE, T_MAIN, T_TAB, T_SHELL, T_GUIDE, T_BLACK, T_SPEED, T_GRID, T_END]
+priv fn cuts() -> [f32; 19] {
+    [T_REPLACED, T_RIVALS, T_DERIVE, T_MAIN, T_HELPCARD, T_HELP, T_FLAGS, T_TAB, T_SHELL, T_READ, T_GUIDE, T_SOURCE, T_TOPIC, T_AGENTS, T_REVIEWS, T_BLANK, T_SPEED, T_GRID, T_END]
 }
 priv fn type_at(i: u64) -> f32 { 0.22 + i.to_f32() * 0.075 }
 priv fn rival_at(i: u64) -> f32 { T_RIVALS + 0.06 + i.to_f32() * 0.075 }
@@ -84,22 +139,28 @@ priv const S_DOWN2: f32 = 1.92
 priv const S_TAKE2: f32 = 2.10
 priv const S_ENTER: f32 = 2.50
 priv fn topic_at(i: u64) -> f32 { T_GUIDE + 0.12 + i.to_f32() * 0.07 }
-priv const T_TOPIC: f32 = 15.0
+priv const T_SOURCE: f32 = 22.0
+priv const T_TOPIC: f32 = 23.5
+/// When the doc-comment text lights up in the help screen.
+priv const T_LIT: f32 = 12.0
+priv fn help_at(start: f32, i: u64) -> f32 { start + 0.10 + i.to_f32() * 0.035 }
+priv fn source_at(i: u64) -> f32 { T_SOURCE + 0.10 + i.to_f32() * 0.07 }
 priv fn row_at(i: u64) -> f32 { T_SPEED + 0.95 + i.to_f32() * 0.08 }
+priv fn review_at(i: u64) -> f32 { T_REVIEWS + 0.10 + i.to_f32() * 0.25 }
 priv const COUNT_S: f32 = 0.85
 priv fn cell_at(i: u64) -> f32 { T_GRID + 0.04 + i.to_f32() * 0.125 }
 
 // ── Palette and faces ──────────────────────────────────────────────────────────────────────────
 
-priv const RED: ui.Color = ui.Color.srgb(255u8, 32u8, 22u8, 1.0)
-priv const CARD: ui.Color = ui.Color.srgb(236u8, 28u8, 20u8, 1.0)
-priv const DEEP: ui.Color = ui.Color.srgb(112u8, 18u8, 22u8, 1.0)
-priv const BONE: ui.Color = ui.Color.srgb(226u8, 220u8, 208u8, 1.0)
-priv const ASH: ui.Color = ui.Color.srgb(150u8, 138u8, 132u8, 1.0)
-priv const ROSE: ui.Color = ui.Color.srgb(255u8, 142u8, 124u8, 1.0)
-priv const HAIR: ui.Color = ui.Color.srgb(74u8, 60u8, 60u8, 1.0)
-priv const DIM: ui.Color = ui.Color.srgb(128u8, 112u8, 108u8, 1.0)
-priv const VOID: ui.Color = ui.Color.srgb(0u8, 0u8, 0u8, 1.0)
+priv const RED: ui.Color = ui.Color.srgb(214u8, 14u8, 20u8, 1.0)
+priv const CARD: ui.Color = ui.Color.srgb(214u8, 14u8, 20u8, 1.0)
+priv const PAPER: ui.Color = ui.Color.srgb(251u8, 251u8, 249u8, 1.0)
+priv const INK: ui.Color = ui.Color.srgb(24u8, 22u8, 24u8, 1.0)
+priv const ASH: ui.Color = ui.Color.srgb(104u8, 98u8, 100u8, 1.0)
+priv const PALE: ui.Color = ui.Color.srgb(226u8, 178u8, 176u8, 1.0)
+priv const WINE: ui.Color = ui.Color.srgb(140u8, 30u8, 62u8, 1.0)
+priv const HAIR: ui.Color = ui.Color.srgb(196u8, 190u8, 190u8, 1.0)
+priv const GRID: ui.Color = ui.Color.srgb(240u8, 238u8, 237u8, 1.0)
 priv const MONO: u8 = ui.FACE_MONO
 priv const SERIF: u8 = 16u8
 priv const SERIF_PATH: str = "/System/Library/Fonts/NewYork.ttf"
@@ -115,11 +176,15 @@ priv fn decay(t: f32, at: f32, tau: f32) -> f32 { if t < at { 0.0 } else { std.f
 
 // ── Rig: everything shaped once ────────────────────────────────────────────────────────────────
 
-/// A headline and its unit or caption, shaped once.
+/// Every line of display type in the film.
 pub struct Teaser {
     title: bloodshot.DisplayLine
     replaced: bloodshot.DisplayLine
     press_tab: bloodshot.DisplayLine
+    get_help: bloodshot.DisplayLine
+    read_on: bloodshot.DisplayLine
+    agents: bloodshot.DisplayLine
+    scores: Vec<bloodshot.DisplayLine>
     clamped: bloodshot.DisplayLine
     guide_title: bloodshot.DisplayLine
     rivals: Vec<bloodshot.DisplayLine>
@@ -143,10 +208,18 @@ priv fn Teaser.build() -> Teaser needs { bloodshot.TextHost } fails { bloodshot.
     for name in RIVALS { rivals.push(bloodshot.DisplayLine.shape(name, face(64.0))?) }
     let cells: Vec<bloodshot.DisplayLine> = []
     for s in ["1", "3", "0", ratio_text()] { cells.push(bloodshot.DisplayLine.shape(s, face(104.0))?) }
+    let scores: Vec<bloodshot.DisplayLine> = []
+    for i in 0u64..5u64 {
+        scores.push(bloodshot.DisplayLine.shape(REVIEWS[i].2, face(60.0))?)
+    }
     Teaser {
         title: bloodshot.DisplayLine.shape("CLAMP.", face(220.0))?
         replaced: bloodshot.DisplayLine.shape("REPLACED.", face(176.0))?
         press_tab: bloodshot.DisplayLine.shape("PRESS TAB.", face(172.0))?
+        get_help: bloodshot.DisplayLine.shape("GET HELP.", face(180.0))?
+        read_on: bloodshot.DisplayLine.shape("READ ON.", face(184.0))?
+        agents: bloodshot.DisplayLine.shape("AGENTS TOO.", face(164.0))?
+        scores: move scores
         clamped: bloodshot.DisplayLine.shape("CLAMP", face(120.0))?
         guide_title: bloodshot.DisplayLine.shape("Measurements", face(62.0))?
         rivals: move rivals
@@ -202,15 +275,15 @@ priv fn red_card(r: Teaser, mut st: bloodshot.Stage, mut v: ui.View<bloodshot.Pr
     for i in 0u64..2u64 {
         let y: f32 = if i == 0 { 66.0 } else { 464.0 }
         let ty: f32 = if i == 0 { 40.0 } else { 474.0 }
-        bar(mut v, "rule$i", LEFT, y, (RIGHT - LEFT) * w, 1.0, VOID)
-        bar(mut v, "lead$i", LEFT, y - 1.0, 40.0 * w, 3.0, VOID)
-        let _ = mono(r, mut st, mut v, "cl$i", labels[i * 2], LEFT, ty, 13.0, VOID)
-        mono_right(r, mut st, mut v, "cr$i", labels[i * 2 + 1], RIGHT, ty, 13.0, VOID)
+        bar(mut v, "rule$i", LEFT, y, (RIGHT - LEFT) * w, 1.0, PAPER)
+        bar(mut v, "lead$i", LEFT, y - 1.0, 40.0 * w, 3.0, PAPER)
+        let _ = mono(r, mut st, mut v, "cl$i", labels[i * 2], LEFT, ty, 13.0, PAPER)
+        mono_right(r, mut st, mut v, "cr$i", labels[i * 2 + 1], RIGHT, ty, 13.0, PAPER)
     }
     let scale = 1.0 + 0.045 * (1.0 - w) + 0.012 * (t - at)
-    line.draw(mut st, bloodshot.DisplaySpot { x: 480.0, y: line.baseline_for_center(262.0), scale, ink: VOID })
+    line.draw(mut st, bloodshot.DisplaySpot { x: 480.0, y: line.baseline_for_center(262.0), scale, ink: PAPER })
     let rw = 120.0 * snap(t, at + 0.08, 0.4)
-    bar(mut v, "under", 480.0 - rw * 0.5, 378.0, rw, 3.0, VOID)
+    bar(mut v, "under", 480.0 - rw * 0.5, 378.0, rw, 3.0, PAPER)
 }
 
 /// One number set in equal-width digits, `value` in units of 1 / 10^`decimals`, centred with its unit.
@@ -244,7 +317,7 @@ priv fn word_ink(w: str) -> ui.Color {
     if w == "pub" || w == "enum" || w == "fn" || w == "let" || w == "needs" { return RED }
     if w == "clamp" || w == "run" { return RED }
     let first = w.byte(0)
-    if first >= 'A' && first <= 'Z' { BONE } else { ui.Color.srgb(204u8, 186u8, 178u8, 1.0) }
+    if first >= 'A' && first <= 'Z' { INK } else { ui.Color.srgb(62u8, 56u8, 60u8, 1.0) }
 }
 
 /// Draws the first `shown` characters of one line of Blood, coloured by token.
@@ -257,14 +330,14 @@ priv fn code_line(r: Teaser, mut st: bloodshot.Stage, mut v: ui.View<bloodshot.P
         let j = i + 1
         let ink = if b == ' ' {
             while j < n && line.byte(j) == ' ' { j += 1 }
-            VOID
+            PAPER
         } else if b == '/' && i + 1 < line.len() && line.byte(i + 1) == '/' {
             j = n
             ASH
         } else if b == '"' {
             while j < n && line.byte(j) != '"' { j += 1 }
             j = std.num.min<u64>(j + 1, n)
-            ROSE
+            WINE
         } else if b == '@' {
             while j < n && is_word(line.byte(j)) { j += 1 }
             RED
@@ -291,7 +364,7 @@ priv fn code_scene(r: Teaser, mut st: bloodshot.Stage, mut v: ui.View<bloodshot.
         if since < 0.0 { continue }
         let shown = (since * 260.0).to_u64() + 1
         let y = top + i.to_f32() * pitch
-        mono_right(r, mut st, mut v, "n$i", "${i + 1}", LEFT + 8.0, y + 4.0, size * 0.72, DIM)
+        mono_right(r, mut st, mut v, "n$i", "${i + 1}", LEFT + 8.0, y + 4.0, size * 0.72, ASH)
         code_line(r, mut st, mut v, "c${i}_", lines[i], shown, y, size)
     }
 }
@@ -323,7 +396,7 @@ priv fn open_scene(r: Teaser, mut st: bloodshot.Stage, mut v: ui.View<bloodshot.
             let from = x0 + i.to_f32() * cell
             let lost = seat[i] < 0
             let to = if lost { 480.0 - cell * 0.5 } else { 480.0 + (seat[i].to_f32() - 2.5) * cell }
-            let ink = if lost { alpha(ASH, 1.0 - press * 1.6) } else { BONE }
+            let ink = if lost { alpha(ASH, 1.0 - press * 1.6) } else { INK }
             let _ = mono(r, mut st, mut v, "o$i", word[i..i + 1], from + (to - from) * press, 238.0, size, ink)
         }
         if t < 1.0 {
@@ -353,7 +426,7 @@ priv fn open_scene(r: Teaser, mut st: bloodshot.Stage, mut v: ui.View<bloodshot.
     bloodshot.HalationPass {}.apply(mut st)
     bar(mut v, "rule", 480.0 - w * 0.5, 352.0, w, 2.0, RED)
     st.layer_end(v)
-    mono_center(r, mut st, mut v, "tag", "cli, amped", 480.0, 374.0, 17.0, alpha(BONE, u(t, T_HIT + 0.5, 0.15)))
+    mono_center(r, mut st, mut v, "tag", "cli, amped", 480.0, 374.0, 17.0, alpha(INK, u(t, T_HIT + 0.5, 0.15)))
 }
 
 priv fn rivals_scene(r: Teaser, mut st: bloodshot.Stage, mut v: ui.View<bloodshot.PreviewMsg>, t: f32) {
@@ -370,7 +443,7 @@ priv fn rivals_scene(r: Teaser, mut st: bloodshot.Stage, mut v: ui.View<bloodsho
         let y: f32 = if i < 4 { 186.0 } else { 272.0 }
         if t >= rival_at(i) {
             let cut = snap(t, strike_at(i), 0.12)
-            let ink = bloodshot.mix_color(BONE, DEEP, cut)
+            let ink = bloodshot.mix_color(INK, PALE, cut)
             let a = 1.0 - 0.45 * gone
             line.draw(mut st, bloodshot.DisplaySpot { x, y, align: 0.0, ink, alpha: a })
             bar(mut v, "strike$i", x - 7.0, y - line.cap_pt * 0.46, (line.width_pt + 14.0) * cut, 3.0, alpha(RED, a))
@@ -392,7 +465,7 @@ priv fn key_cap(r: Teaser, mut st: bloodshot.Stage, mut v: ui.View<bloodshot.Pre
     let _ = bloodshot.draw_panel(mut v, "key", rect, bloodshot.PanelSpec {
         radius: 7.0, fill: alpha(RED, hit), border: bloodshot.mix_color(HAIR, RED, hit), border_w: 1.5
     })
-    mono_center(r, mut st, mut v, "keyt", label, RIGHT - 39.0, 105.0, 17.0, bloodshot.mix_color(BONE, VOID, hit))
+    mono_center(r, mut st, mut v, "keyt", label, RIGHT - 39.0, 105.0, 17.0, bloodshot.mix_color(INK, PAPER, hit))
 }
 
 /// Characters of `text` typed by `t` when typing starts at `at`.
@@ -405,8 +478,8 @@ priv fn menu_row(r: Teaser, mut st: bloodshot.Stage, mut v: ui.View<bloodshot.Pr
     let a = u(since, 0.0, 0.07)
     if a <= 0.0 { return }
     if on { bar(mut v, "${key}sel", LEFT, y - 5.0, RIGHT - LEFT, 34.0, RED) }
-    let _ = mono(r, mut st, mut v, "${key}n", item.0, LEFT + 14.0, y, 18.0, alpha(if on { VOID } else { BONE }, a))
-    let _ = mono(r, mut st, mut v, "${key}d", item.1, LEFT + 190.0, y + 1.0, 16.0, alpha(if on { VOID } else { ASH }, a))
+    let _ = mono(r, mut st, mut v, "${key}n", item.0, LEFT + 14.0, y, 18.0, alpha(if on { PAPER } else { INK }, a))
+    let _ = mono(r, mut st, mut v, "${key}d", item.1, LEFT + 190.0, y + 1.0, 16.0, alpha(if on { PAPER } else { ASH }, a))
 }
 
 priv fn shell_scene(r: Teaser, mut st: bloodshot.Stage, mut v: ui.View<bloodshot.PreviewMsg>, t: f32) {
@@ -417,17 +490,17 @@ priv fn shell_scene(r: Teaser, mut st: bloodshot.Stage, mut v: ui.View<bloodshot
     let y: f32 = 104.0
     let x = mono(r, mut st, mut v, "ps", "$$ ", LEFT, y, size, ASH)
     let bin = "textsize "
-    x = mono(r, mut st, mut v, "bin", bin[0..typed(bin, s, 0.0, 34.0)], x, y, size, BONE)
+    x = mono(r, mut st, mut v, "bin", bin[0..typed(bin, s, 0.0, 34.0)], x, y, size, INK)
     if s >= S_TAKE1 { x = mono(r, mut st, mut v, "cmd", "stats ", x, y, size, RED) }
     if s >= S_TAB2 {
-        x = mono(r, mut st, mut v, "flag", "--format ", x, y, size, BONE)
+        x = mono(r, mut st, mut v, "flag", "--format ", x, y, size, INK)
     } else {
         let start = "--f"
-        x = mono(r, mut st, mut v, "flag", start[0..typed(start, s, S_TAKE1 + 0.08, 22.0)], x, y, size, BONE)
+        x = mono(r, mut st, mut v, "flag", start[0..typed(start, s, S_TAKE1 + 0.08, 22.0)], x, y, size, INK)
     }
     if s >= S_TAKE2 {
         x = mono(r, mut st, mut v, "val", "json ", x, y, size, RED)
-        if s >= S_TAKE2 + 0.10 { x = mono(r, mut st, mut v, "arg", "'café'", x, y, size, ROSE) }
+        if s >= S_TAKE2 + 0.10 { x = mono(r, mut st, mut v, "arg", "'café'", x, y, size, WINE) }
     }
     if s < S_ENTER { bar(mut v, "caret", x + 2.0, y + 3.0, 12.0, 25.0, RED) }
 
@@ -452,41 +525,137 @@ priv fn shell_scene(r: Teaser, mut st: bloodshot.Stage, mut v: ui.View<bloodshot
     }
 }
 
+/// `$ textsize <command> <rest>` at the top of a terminal scene.
+priv fn prompt(r: Teaser, mut st: bloodshot.Stage, mut v: ui.View<bloodshot.PreviewMsg>, command: str, rest: str) {
+    let x = mono(r, mut st, mut v, "ps", "$$ ", LEFT, 84.0, 20.0, ASH)
+    x = mono(r, mut st, mut v, "bin", "textsize ", x, 84.0, 20.0, INK)
+    x = mono(r, mut st, mut v, "cmd", command, x, 84.0, 20.0, RED)
+    let _ = mono(r, mut st, mut v, "arg", rest, x, 84.0, 20.0, INK)
+}
+
+/// One line of help. Headings are red; columns past `split` take `tail`.
+priv fn help_line(r: Teaser, mut st: bloodshot.Stage, mut v: ui.View<bloodshot.PreviewMsg>, key: str, line: str, split: u64, y: f32, size: f32, tail: ui.Color, a: f32) {
+    if line.len() == 0 || a <= 0.0 { return }
+    let heading = line.byte(0) != ' ' && line.byte(line.len() - 1) == ':'
+    let at = if split < line.len() && line.byte(0) == ' ' { split } else { line.len() }
+    let x = mono(r, mut st, mut v, "${key}a", line[0..at], LEFT, y, size, alpha(if heading { RED } else { INK }, a))
+    let _ = mono(r, mut st, mut v, "${key}b", line[at..line.len()], x, y, size, alpha(tail, a))
+}
+
+/// Root help. Halfway through, the rows written as `///` comments in the enum light up.
+priv fn help_scene(r: Teaser, mut st: bloodshot.Stage, mut v: ui.View<bloodshot.PreviewMsg>, t: f32) {
+    header(r, mut st, mut v, "HELP", "WRITTEN BY YOUR DOC COMMENTS", t, T_HELP)
+    prompt(r, mut st, mut v, "", "--help")
+    let lit = u(t, T_LIT, 0.08)
+    for i in 0u64..15u64 {
+        let yours = i >= 5 && i <= 7
+        let y = 122.0 + i.to_f32() * 26.0
+        if yours && lit > 0.0 { bar(mut v, "lit$i", LEFT, y + 1.0, 4.0, 20.0, alpha(RED, lit)) }
+        let tail = if yours { bloodshot.mix_color(ASH, RED, lit) } else { ASH }
+        let split: u64 = if i > 10 { 17 } else { 14 }
+        help_line(r, mut st, mut v, "h$i", ROOT_HELP[i], split, y, 18.0, tail, u(t, help_at(T_HELP, i), 0.05))
+    }
+}
+
+/// Command help: the flag, its default and its values all come from the struct.
+priv fn flags_scene(r: Teaser, mut st: bloodshot.Stage, mut v: ui.View<bloodshot.PreviewMsg>, t: f32) {
+    header(r, mut st, mut v, "HELP", "FLAGS, DEFAULTS AND VALUES FROM YOUR TYPES", t, T_FLAGS)
+    prompt(r, mut st, mut v, "stats ", "--help")
+    let size: f32 = 15.6
+    for i in 0u64..10u64 {
+        let y = 148.0 + i.to_f32() * 32.0
+        let split: u64 = if i == 5 { 10 } else { 25 }
+        let tail = if i == 8 { WINE } else { ASH }
+        help_line(r, mut st, mut v, "f$i", STATS_HELP[i], split, y, size, tail, u(t, help_at(T_FLAGS, i), 0.05))
+    }
+}
+
+/// One line of Markdown: marks in ash, strong text in red, code in rose.
+priv fn markdown_line(r: Teaser, mut st: bloodshot.Stage, mut v: ui.View<bloodshot.PreviewMsg>, key: str, line: str, y: f32, size: f32, a: f32) {
+    let x = LEFT
+    let i: u64 = 0
+    let k: u64 = 0
+    let strong = line.len() > 0 && line.byte(0) == '#'
+    let code = false
+    while i < line.len() {
+        let b = line.byte(i)
+        let mark = b == '*' || b == '`' || b == '#'
+        let j = i + 1
+        while j < line.len() {
+            let c = line.byte(j)
+            if (c == '*' || c == '`' || c == '#') != mark { break }
+            j += 1
+        }
+        let ink = if mark { ASH } else if strong { RED } else if code { WINE } else { INK }
+        x = mono(r, mut st, mut v, "$key$k", line[i..j], x, y, size, alpha(ink, a))
+        if b == '*' { strong = !strong }
+        if b == '`' { code = !code }
+        i = j
+        k += 1
+    }
+}
+
+/// Topic list, then one guide as Markdown source, then the same guide as clamp prints it.
 priv fn guide_scene(r: Teaser, mut st: bloodshot.Stage, mut v: ui.View<bloodshot.PreviewMsg>, t: f32) {
-    header(r, mut st, mut v, "GUIDES", "OFFLINE, IN THE BINARY", t, T_GUIDE)
-    let x = mono(r, mut st, mut v, "ps", "$$ ", LEFT, 92.0, 21.0, ASH)
-    x = mono(r, mut st, mut v, "bin", "textsize ", x, 92.0, 21.0, BONE)
-    x = mono(r, mut st, mut v, "cmd", "guide ", x, 92.0, 21.0, RED)
-    let open = t >= T_TOPIC
-    let _ = mono(r, mut st, mut v, "arg", if open { "measurements" } else { "list" }, x, 92.0, 21.0, BONE)
-    if !open {
+    if t < T_SOURCE {
+        header(r, mut st, mut v, "GUIDES", "OFFLINE, IN THE BINARY", t, T_GUIDE)
+        prompt(r, mut st, mut v, "guide ", "list")
         for i in 0u64..3u64 {
-            menu_row(r, mut st, mut v, "g$i", TOPICS[i], 176.0 + i.to_f32() * 42.0, i == 1 && t > T_TOPIC - 0.16, t - topic_at(i))
+            menu_row(r, mut st, mut v, "g$i", TOPICS[i], 176.0 + i.to_f32() * 48.0, i == 1 && t > T_SOURCE - 0.4, t - topic_at(i))
         }
         return
     }
+    if t < T_TOPIC {
+        header(r, mut st, mut v, "YOU WRITE MARKDOWN", "measurements.md", t, T_SOURCE)
+        for i in 0u64..6u64 {
+            markdown_line(r, mut st, mut v, "s${i}_", GUIDE_SOURCE[i], 182.0 + i.to_f32() * 34.0, 15.6, u(t, source_at(i), 0.06))
+        }
+        return
+    }
+    header(r, mut st, mut v, "THEY READ THIS", "OFFLINE, IN THE BINARY", t, T_TOPIC)
+    prompt(r, mut st, mut v, "guide ", "measurements")
     let rise = 14.0 * (1.0 - snap(t, T_TOPIC, 0.35))
     let at = bloodshot.DisplaySpot { x: LEFT, y: 208.0 + rise, align: 0.0, ink: RED }
     glow(r.guide_title, mut st, v, at, 1.2 * decay(t, T_TOPIC, 0.2))
-    let body: [(str, str); 6] = [
-        ("Bytes", " count the UTF-8 encoding. é takes two bytes."),
+    let body: [(str, str); 5] = [
+        ("Bytes", " count the UTF-8 encoding. "),
         ("Code points", " count Unicode scalars. A combining mark"),
         ("", "is a separate code point."),
         ("Words", " count runs of non-whitespace characters. Runs of"),
         ("", "Unicode whitespace separate words."),
-        ("", ""),
     ]
     let y: f32 = 248.0
     for i in 0u64..5u64 {
-        let a = u(t, T_TOPIC + 0.10 + i.to_f32() * 0.06, 0.12)
+        let a = u(t, T_TOPIC + 0.06 + i.to_f32() * 0.04, 0.10)
         let head = body[i].0
         if head.len() > 0 {
             if i > 0 { y += 12.0 }
             let _ = mono(r, mut st, mut v, "gb$i", "•", LEFT, y, 19.0, alpha(RED, a))
         }
         let bx = mono(r, mut st, mut v, "gh$i", head, LEFT + 28.0, y, 19.0, alpha(RED, a))
-        let _ = mono(r, mut st, mut v, "gt$i", body[i].1, bx, y, 19.0, alpha(BONE, a))
+        bx = mono(r, mut st, mut v, "gt$i", body[i].1, bx, y, 19.0, alpha(INK, a))
+        if i == 0 {
+            bx = mono(r, mut st, mut v, "gc", "é", bx, y, 19.0, alpha(WINE, a))
+            let _ = mono(r, mut st, mut v, "gd", " takes two bytes.", bx, y, 19.0, alpha(INK, a))
+        }
         y += 32.0
+    }
+}
+
+/// Five models on the demo binary: every score, and a line from each review.
+priv fn reviews_scene(r: Teaser, mut st: bloodshot.Stage, mut v: ui.View<bloodshot.PreviewMsg>, t: f32) {
+    header(r, mut st, mut v, "BLIND REVIEW: DISCOVERABILITY", "FIVE MODELS, ONE RUN EACH, NO DOCS", t, T_REVIEWS)
+    for i in 0u64..5u64 {
+        let a = snap(t, review_at(i), 0.25)
+        if a <= 0.0 { continue }
+        let y = 88.0 + i.to_f32() * 84.0
+        let x = LEFT - 12.0 * (1.0 - a)
+        let _ = mono(r, mut st, mut v, "rn$i", REVIEWS[i].0, LEFT, y, 13.0, alpha(RED, a))
+        // Atlas text: five lines of display outlines would pass the frame's triangle limit.
+        bloodshot.draw_text(mut v, mut st, "rq$i", REVIEWS[i].1, bloodshot.TextSpec { x, y: y + 25.0, size_pt: 20.5, face: SERIF, ink: alpha(INK, a) })
+        r.scores[i].draw(mut st, bloodshot.DisplaySpot { x: RIGHT - 38.0, y: y + 52.0, align: 1.0, ink: RED, alpha: a })
+        mono_right(r, mut st, mut v, "rs$i", "/10", RIGHT, y + 33.0, 16.0, alpha(ASH, a))
+        if i < 4 { bar(mut v, "rr$i", LEFT, y + 72.0, (RIGHT - LEFT) * a, 1.0, HAIR) }
     }
 }
 
@@ -498,7 +667,7 @@ priv fn speed_scene(r: Teaser, mut st: bloodshot.Stage, mut v: ui.View<bloodshot
     let k = snap(held(t), T_SPEED, COUNT_S)
     let shown = to + ((from - to).to_f32() * (1.0 - k) + 0.5).to_u64()
     let done = shown == to
-    number(r.big, r.big_ms, mut st, v, shown, 214.0, if done { RED } else { BONE }, 1.2 * decay(t, T_SPEED, 0.25))
+    number(r.big, r.big_ms, mut st, v, shown, 214.0, if done { RED } else { INK }, 1.2 * decay(t, T_SPEED, 0.25))
 
     let order = ranked()
     let full: f32 = 590.0
@@ -509,8 +678,8 @@ priv fn speed_scene(r: Teaser, mut st: bloodshot.Stage, mut v: ui.View<bloodshot
         let y = 262.0 + i.to_f32() * 30.0
         let ours = order[i] == 0
         let w = std.num.max<f32>(full * cs.to_f32() / BENCH[7].1.to_f32() * grow, 1.0)
-        let _ = mono(r, mut st, mut v, "sn$i", name, LEFT, y, 16.0, if ours { RED } else { BONE })
-        bar(mut v, "sb$i", LEFT + 116.0, y + 4.0, w, 13.0, if ours { RED } else { DEEP })
+        let _ = mono(r, mut st, mut v, "sn$i", name, LEFT, y, 16.0, if ours { RED } else { INK })
+        bar(mut v, "sb$i", LEFT + 116.0, y + 4.0, w, 13.0, if ours { RED } else { PALE })
         mono_right(r, mut st, mut v, "sv$i", ms_text(cs), RIGHT, y, 16.0, if ours { RED } else { ASH })
     }
 }
@@ -555,7 +724,7 @@ priv fn grid_scene(r: Teaser, mut st: bloodshot.Stage, mut v: ui.View<bloodshot.
     for i in 0..shown {
         let x: f32 = if i % 2 == 0 { 280.0 } else { 680.0 }
         let y: f32 = if i < 2 { 208.0 } else { 408.0 }
-        mono_center(r, mut st, mut v, "gl$i", labels[i], x, y, 15.0, BONE)
+        mono_center(r, mut st, mut v, "gl$i", labels[i], x, y, 15.0, INK)
     }
 }
 
@@ -566,35 +735,26 @@ priv fn end_scene(r: Teaser, mut st: bloodshot.Stage, mut v: ui.View<bloodshot.P
     glow(r.finale, mut st, v, at, 1.6 * decay(t, T_END, 0.25))
     let w = 84.0 * snap(t, T_END + 0.1, 0.4)
     bar(mut v, "rule", 480.0 - w * 0.5, 346.0, w, 3.0, alpha(RED, out))
-    mono_center(r, mut st, mut v, "tag", "written in blood", 480.0, 370.0, 21.0, alpha(BONE, out * u(t, T_END + 0.5, 0.2)))
+    mono_center(r, mut st, mut v, "tag", "written in blood, for people and agents", 480.0, 370.0, 19.0, alpha(INK, out * u(t, T_END + 0.5, 0.2)))
     mono_center(r, mut st, mut v, "ver", VERSION, 480.0, 404.0, 16.0, alpha(ASH, out * u(t, T_END + 0.75, 0.2)))
 }
 
-/// The smoke under every dark scene. Each cut sends one pulse through it.
-priv fn smoke(mut st: bloodshot.Stage, t: f32) {
-    let water = bloodshot.gpu.InkWater.new().boosted(2.1, 1.4).stirred(0.45)
-        .with_ground(ui.Color.srgb(4u8, 4u8, 5u8, 1.0))
-        .emerged(0.25 + 0.75 * u(t, 0.0, 1.6))
-    let slot: u64 = 0
-    for at in [T_HIT, T_RIVALS, T_CLAMPED, T_DERIVE, T_MAIN, T_SHELL, T_GUIDE, T_TOPIC, T_SPEED, T_GRID, T_END] {
-        if t >= at && t - at < bloodshot.gpu.INK_PULSE_SECONDS && slot < 6 {
-            water = water.with_pulse(slot, bloodshot.gpu.InkPulse.fired(480.0, 260.0, at, t, 0.9))
-            slot += 1
-        }
-    }
-    let fade = 1.0 - u(t, T_FADE, T_STOP - T_FADE - 0.05)
-    st.shader(st.canvas, bloodshot.gpu.ShaderKind.InkWater { water }, t + 6.0, fade)
+/// Clean paper with a faint 60 point grid, under every white scene.
+priv fn paper(mut v: ui.View<bloodshot.PreviewMsg>, t: f32) {
+    let ink = alpha(GRID, u(t, 0.0, 0.6) * (1.0 - u(t, T_FADE, 0.4)))
+    for i in 1u64..16u64 { bar(mut v, "px$i", i.to_f32() * 60.0, 0.0, 1.0, 540.0, ink) }
+    for i in 1u64..9u64 { bar(mut v, "py$i", 0.0, i.to_f32() * 60.0, 960.0, 1.0, ink) }
 }
 
 impl bloodshot.Painter for Teaser {
     fn draw(r: Teaser, sample: bloodshot.Sample, mut stage: bloodshot.Stage, mut v: ui.View<bloodshot.PreviewMsg>) {
         let t = bloodshot.secs(sample.t_ns)
-        let black = t >= T_BLACK && t < T_SPEED
-        let red = (t >= T_REPLACED && t < T_RIVALS) || (t >= T_TAB && t < T_SHELL)
-        let bg: Option<ui.Color> = if black || t >= T_FADE { .Some(VOID) } else { .None }
+        let blank = t >= T_BLANK && t < T_SPEED
+        let red = (t >= T_REPLACED && t < T_RIVALS) || (t >= T_HELPCARD && t < T_HELP) || (t >= T_TAB && t < T_SHELL) || (t >= T_READ && t < T_GUIDE) || (t >= T_AGENTS && t < T_REVIEWS)
+        let bg: Option<ui.Color> = .Some(PAPER)
         let root = v.style(ui.Style { bg })
         v.stack("root", ui.Box { style: root, w: ui.Sizing.Fill, h: ui.Sizing.Fill }) { mut v =>
-            if !black && !red { smoke(mut stage, t) }
+            if !blank && !red { paper(mut v, t) }
             if t < T_REPLACED {
                 open_scene(r, mut stage, mut v, t)
             } else if t < T_RIVALS {
@@ -604,15 +764,27 @@ impl bloodshot.Painter for Teaser {
             } else if t < T_MAIN {
                 header(r, mut stage, mut v, "ONE DEFINITION", "main.blood", t, T_DERIVE)
                 code_scene(r, mut stage, mut v, DERIVE_CODE, 21.0, 38.0, held(t), T_DERIVE)
-            } else if t < T_TAB {
+            } else if t < T_HELPCARD {
                 header(r, mut stage, mut v, "ONE CALL", "main.blood", t, T_MAIN)
                 code_scene(r, mut stage, mut v, MAIN_CODE, 21.0, 40.0, held(t), T_MAIN)
+            } else if t < T_HELP {
+                red_card(r, mut stage, mut v, r.get_help, ["HELP", "ALWAYS CURRENT", "NO EXTRA TEXT TO WRITE", "--help"], t, T_HELPCARD)
+            } else if t < T_FLAGS {
+                help_scene(r, mut stage, mut v, held(t))
+            } else if t < T_TAB {
+                flags_scene(r, mut stage, mut v, held(t))
             } else if t < T_SHELL {
                 red_card(r, mut stage, mut v, r.press_tab, ["COMPLETION", "ALWAYS CURRENT", "ASKS THE BINARY", "BASH / ZSH / FISH"], t, T_TAB)
-            } else if t < T_GUIDE {
+            } else if t < T_READ {
                 shell_scene(r, mut stage, mut v, held(t))
-            } else if t < T_BLACK {
+            } else if t < T_GUIDE {
+                red_card(r, mut stage, mut v, r.read_on, ["GUIDES", "MARKDOWN IN", "NO BROWSER", "NO NETWORK"], t, T_READ)
+            } else if t < T_AGENTS {
                 guide_scene(r, mut stage, mut v, held(t))
+            } else if t < T_REVIEWS {
+                red_card(r, mut stage, mut v, r.agents, ["FOR PEOPLE", "FOR AGENTS", "SAME HELP, SAME GUIDES", "ONE CLI"], t, T_AGENTS)
+            } else if t < T_BLANK {
+                reviews_scene(r, mut stage, mut v, t)
             } else if t < T_SPEED {
             } else if t < T_GRID {
                 speed_scene(r, mut stage, mut v, t)
@@ -633,29 +805,74 @@ priv fn tick(mut sc: audio.Score, at: f32, role: audio.PadRole, gain_db: f32, pi
     sc.cue_ns(audio.Rack.hardware_foley().bright(0.9), role, ns(at), gain_db + 7.0, pitch, pan)
 }
 
+/// The harmony: each entry holds from its time to the next. Bass note, then four chime notes.
+priv const HARMONY: [(f32, f32, [f32; 4]); 14] = [
+    (0.0, 26.0, [62.0, 66.0, 69.0, 74.0]),   // D
+    (3.0, 31.0, [62.0, 67.0, 71.0, 74.0]),   // G
+    (6.0, 26.0, [62.0, 66.0, 69.0, 74.0]),   // D
+    (8.0, 33.0, [61.0, 64.0, 69.0, 73.0]),   // A
+    (10.0, 35.0, [62.0, 66.0, 71.0, 74.0]),  // B minor
+    (13.0, 31.0, [62.0, 67.0, 71.0, 74.0]),  // G
+    (15.0, 26.0, [62.0, 66.0, 69.0, 74.0]),  // D
+    (19.5, 33.0, [61.0, 64.0, 69.0, 73.0]),  // A
+    (22.0, 31.0, [62.0, 67.0, 71.0, 74.0]),  // G
+    (25.5, 26.0, [62.0, 66.0, 69.0, 74.0]),  // D
+    (28.5, 33.0, [61.0, 64.0, 69.0, 73.0]),  // A, held up to the silence
+    (31.0, 26.0, [62.0, 66.0, 69.0, 74.0]),  // D
+    (34.0, 31.0, [62.0, 67.0, 71.0, 74.0]),  // G
+    (35.5, 26.0, [62.0, 66.0, 69.0, 74.0]),  // D
+]
+
+/// Index of the harmony sounding at `t`.
+priv fn chord_at(t: f32) -> u64 {
+    let k: u64 = 0
+    for i in 0u64..14u64 { if t + 0.001 >= HARMONY[i].0 { k = i } }
+    k
+}
+
+priv fn chime(mut sc: audio.Score, at: f32, midi: f32, vel: f32, pan: f32, ring: f32) {
+    sc.glass(audio.GlassSpec { at_ns: ns(at), midi, vel, pan, decay_mul: ring })
+}
+
 priv fn soundtrack() -> audio.Buffer {
-    let sc = audio.Score.new(audio.Groove.straight(120.0), audio.Key.d_phrygian(), ns(T_STOP))
-    sc.space(2.6, 18.0, 0.62, 1.2)
+    let sc = audio.Score.new(audio.Groove.straight(120.0), audio.Key.major(2u8), ns(T_STOP))
+    sc.space(2.2, 18.0, 0.40, 1.1)
     sc.target_lufs = -15.5
     sc.ceiling_dbtp = -1.6
-    // Drone: a low D that tightens a semitone under the feature scenes, then returns.
-    let drone = audio.ReeseTone { cutoff_hz: 300.0, grit: 0.45, interval_st: 12.0, pair_b_mix: 0.25 }
-    for (at, end, midi, vel) in [
-        (0.1f32, 1.45f32, 26.0f32, 0.42f32), (1.5, 5.95, 26.0, 0.62), (6.0, 9.95, 27.0, 0.58),
-        (10.0, 14.45, 26.0, 0.62), (14.5, 17.0, 27.0, 0.66), (17.5, 21.95, 26.0, 0.68), (22.0, 24.6, 26.0, 0.60),
-    ] {
-        sc.reese_note(audio.ReeseSpec { at_ns: ns(at), dur_ns: ns(end) - ns(at), midi, vel: vel * 0.55, tone: drone })
+    // A soft, open bed: root and fifth, with little grit.
+    let bed = audio.ReeseTone { cutoff_hz: 420.0, grit: 0.10, interval_st: 7.0, pair_b_mix: 0.35 }
+    for i in 0u64..14u64 {
+        let from = std.num.max<f32>(HARMONY[i].0, 0.1)
+        let to = if i == 10 { T_BLANK } else if i == 13 { T_FADE + 0.1 } else { HARMONY[i + 1].0 - 0.04 }
+        sc.reese_note(audio.ReeseSpec { at_ns: ns(from), dur_ns: ns(to) - ns(from), midi: HARMONY[i].1, vel: 0.18, tone: bed })
     }
-    // A bass hit on every cut, heaviest on the title, after the silence, and on the end card.
+    // Hits follow the bass. The three landings add a full, rising chord.
     for at in [T_HIT, T_SPEED, T_END] {
-        sc.boom(audio.BoomSpec { at_ns: ns(at), midi: 26.0, vel: 1.0, decay_ms: 1300.0, grit: 0.72, room: 0.75 })
-        sc.braam(audio.BraamSpec { at_ns: ns(at), dur_ns: ns(1.5), midi: 26.0, vel: 0.85, swell_ms: 380.0 })
+        let k = chord_at(at)
+        sc.boom(audio.BoomSpec { at_ns: ns(at), midi: HARMONY[k].1, vel: 0.95, decay_ms: 1000.0, grit: 0.25, room: 0.70 })
+        for n in 0u64..4u64 {
+            let pan = -0.45 + 0.30 * n.to_f32()
+            chime(mut sc, at + 0.03 * n.to_f32(), HARMONY[k].2[n], 0.80, pan, 1.0)
+            chime(mut sc, at + 0.12 + 0.03 * n.to_f32(), HARMONY[k].2[n] + 12.0, 0.45, -pan, 1.0)
+        }
     }
-    for at in [T_REPLACED, T_RIVALS, T_CLAMPED, T_DERIVE, T_MAIN, T_TAB, T_SHELL, T_GUIDE, T_GRID] {
-        sc.boom(audio.BoomSpec { at_ns: ns(at), midi: 26.0, vel: 0.86, decay_ms: 620.0 })
+    for at in [T_REPLACED, T_RIVALS, T_CLAMPED, T_DERIVE, T_MAIN, T_HELPCARD, T_HELP, T_FLAGS, T_TAB, T_SHELL, T_READ, T_GUIDE, T_SOURCE, T_TOPIC, T_AGENTS, T_REVIEWS, T_GRID] {
+        let k = chord_at(at)
+        sc.boom(audio.BoomSpec { at_ns: ns(at), midi: HARMONY[k].1, vel: 0.78, decay_ms: 480.0, grit: 0.25 })
+        chime(mut sc, at, HARMONY[k].2[0], 0.55, -0.2, 1.0)
+        chime(mut sc, at, HARMONY[k].2[2], 0.50, 0.2, 1.0)
     }
-    for (end, len) in [(T_HIT, 0.9f32), (T_REPLACED, 0.5), (T_TAB, 0.7), (T_BLACK, 1.2), (T_END, 0.9)] {
-        sc.swell(audio.SwellCue { end_ns: ns(end), len_ns: ns(len), midi: 38.0, gain_db: -7.0, breath: 0.6 })
+    // A light eighth-note figure keeps it moving from the first list to the silence, and again after.
+    let figure: [u64; 8] = [0, 2, 1, 3, 2, 1, 3, 2]
+    for i in 0u64..154u64 {
+        let at = i.to_f32() * 0.25
+        if at < T_RIVALS || (at >= T_BLANK && at < T_SPEED + 0.75) || at >= T_END + 1.5 { continue }
+        let k = chord_at(at)
+        let vel: f32 = if i % 4 == 0 { 0.30 } else { 0.20 }
+        chime(mut sc, at, HARMONY[k].2[figure[i % 8]] + 12.0, vel, if i % 2 == 0 { -0.35 } else { 0.35 }, 1.0)
+    }
+    for (end, len) in [(T_HIT, 0.9f32), (T_REPLACED, 0.5), (T_HELPCARD, 0.7), (T_TAB, 0.6), (T_READ, 0.7), (T_AGENTS, 0.7), (T_BLANK, 1.2), (T_END, 0.9)] {
+        sc.swell(audio.SwellCue { end_ns: ns(end), len_ns: ns(len), midi: 62.0, gain_db: -9.0, bright: 0.75, breath: 0.45 })
     }
     // Mechanical ticks, from the same cues the picture uses.
     for i in 0u64..9u64 { tick(mut sc, type_at(i), .FoleySwitch, -9.0, (i % 3).to_f32(), -0.2 + 0.05 * i.to_f32()) }
@@ -668,6 +885,15 @@ priv fn soundtrack() -> audio.Buffer {
     tick(mut sc, T_CLAMPED, .FoleyLock, -3.0, -5.0, 0.0)
     for i in 0u64..9u64 { tick(mut sc, code_at(T_DERIVE, i), .FoleyTick, -10.0, (i % 4).to_f32(), -0.25) }
     for i in 0u64..8u64 { tick(mut sc, code_at(T_MAIN, i), .FoleyTick, -10.0, (i % 4).to_f32(), 0.25) }
+    for i in 0u64..14u64 { if ROOT_HELP[i].len() > 0 { tick(mut sc, help_at(T_HELP, i), .FoleyTick, -11.0, (i % 4).to_f32(), -0.25) } }
+    tick(mut sc, T_LIT, .FoleyLock, -4.0, 0.0, 0.0)
+    for i in 0u64..10u64 { if STATS_HELP[i].len() > 0 { tick(mut sc, help_at(T_FLAGS, i), .FoleyTick, -11.0, (i % 4).to_f32(), 0.25) } }
+    for i in 0u64..6u64 { if GUIDE_SOURCE[i].len() > 0 { tick(mut sc, source_at(i), .FoleyTick, -10.0, i.to_f32(), -0.2) } }
+    for i in 0u64..5u64 {
+        tick(mut sc, review_at(i), .FoleyLock, -6.0, i.to_f32(), 0.25)
+        chime(mut sc, review_at(i), HARMONY[9].2[i % 4] + if i == 4 { 12.0 } else { 0.0 }, 0.55, 0.2, 1.0)
+    }
+    tick(mut sc, T_SOURCE - 0.4, .FoleyTick, -6.0, 5.0, 0.0)
     for at in [S_TAB1, S_TAB2, S_TAB3] { tick(mut sc, T_SHELL + at, .FoleyThock, -3.0, 0.0, 0.25) }
     for at in [S_DOWN[0], S_DOWN[1], S_DOWN2] { tick(mut sc, T_SHELL + at, .FoleyTick, -7.0, 5.0, 0.0) }
     for at in [S_TAKE1, S_TAKE2] { tick(mut sc, T_SHELL + at, .FoleyLock, -6.0, 2.0, 0.0) }
@@ -689,10 +915,10 @@ priv fn soundtrack() -> audio.Buffer {
     buf
 }
 
-/// True silence through the black beat: the reverb tail is cut in 4 ms, as a tape stop would.
+/// True silence through the blank beat: the reverb tail is cut in 4 ms, as a tape stop would.
 priv fn hush(mut buf: audio.Buffer) {
     let rate = buf.sample_rate.to_f32()
-    let from = (T_BLACK * rate).to_u64()
+    let from = (T_BLANK * rate).to_u64()
     let to = (T_SPEED * rate).to_u64()
     let ramp = (0.004 * rate).to_u64()
     for f in from - ramp..to {
@@ -710,7 +936,9 @@ priv fn build_scene(path: Option<str>) -> bloodshot.Scene<Teaser> needs { std.sy
     let seq = bloodshot.Seq.new()
     for (name, at) in [
         ("Open", 0.0f32), ("Title", T_HIT), ("Replaced", T_REPLACED), ("Rivals", T_RIVALS), ("Definition", T_DERIVE),
-        ("Call", T_MAIN), ("Press Tab", T_TAB), ("Shell", T_SHELL), ("Guides", T_GUIDE), ("Black", T_BLACK),
+        ("Call", T_MAIN), ("Get Help", T_HELPCARD), ("Root Help", T_HELP),
+        ("Command Help", T_FLAGS), ("Press Tab", T_TAB), ("Shell", T_SHELL), ("Read On", T_READ), ("Topics", T_GUIDE),
+        ("Source", T_SOURCE), ("Rendered", T_TOPIC), ("Agents", T_AGENTS), ("Reviews", T_REVIEWS), ("Blank", T_BLANK),
         ("Startup", T_SPEED), ("Grid", T_GRID), ("End", T_END),
     ] {
         seq.seek(ns(at))
@@ -719,8 +947,8 @@ priv fn build_scene(path: Option<str>) -> bloodshot.Scene<Teaser> needs { std.sy
     seq.seek(ns(T_STOP))
     let clips: Vec<bloodshot.AudioClip> = match path {
         .Some(wav) => {
-            let black = bloodshot.Span { start_ns: ns(T_BLACK), end_ns: ns(T_SPEED) }
-            bloodshot.write_wav_i16_with(wav, soundtrack(), bloodshot.WavEncodeOptions { silent_windows: [black] })?
+            let blank = bloodshot.Span { start_ns: ns(T_BLANK), end_ns: ns(T_SPEED) }
+            bloodshot.write_wav_i16_with(wav, soundtrack(), bloodshot.WavEncodeOptions { silent_windows: [blank] })?
             [bloodshot.AudioClip.single(wav)]
         }
         .None => []
@@ -733,7 +961,7 @@ priv fn build_scene(path: Option<str>) -> bloodshot.Scene<Teaser> needs { std.sy
         rig: Teaser.build()?
         fonts: [bloodshot.FontSpec { slot: SERIF, spec: SERIF_PATH.clone() }]
         auto_glide: true, cuts: move hard
-        holds: [bloodshot.Span { start_ns: ns(T_BLACK), end_ns: ns(T_SPEED) }]
+        holds: [bloodshot.Span { start_ns: ns(T_BLANK), end_ns: ns(T_SPEED) }]
         audio: clips
     }
 }

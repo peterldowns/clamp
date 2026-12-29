@@ -1,6 +1,6 @@
 # clamp teaser
 
-A 25 second, 1920x1080, 60 fps film rendered with [Bloodshot](https://github.com/anomalyco/bloodshot).
+A 38.5 second, 1920x1080, 60 fps film rendered with [Bloodshot](https://github.com/anomalyco/bloodshot).
 Everything is in `clamp_teaser.blood`; picture and sound read the same cue functions.
 
 ```sh
@@ -13,31 +13,39 @@ Set the checkout up first with `./scripts/bloodshot setup`. The film needs macOS
 
 ## Shots
 
-Cuts fall on a 120 BPM grid.
+Cuts fall on a 120 BPM grid. White paper, black ink, red accents; the score is in D major.
 
 | Time | Picture | Sound |
 | --- | --- | --- |
 | 0.0–1.5 | `cli-amped` types; two jaws close and squeeze it to `clamp` | key ticks, swell |
-| 1.5–3.0 | `CLAMP.` | heaviest hit |
+| 1.5–3.0 | `CLAMP.` | hit and a rising chord |
 | 3.0–4.0 | Red card: `REPLACED.` | hit |
-| 4.0–6.0 | Seven libraries appear and are struck out; `CLAMP` lands at 5.5 | a tick per name, a ratchet per strike, hit |
-| 6.0–8.0 | The command enum from `demo/main.blood` | hit, a tick per line |
-| 8.0–10.0 | `main`, `clamp.App`, `clamp.run` | hit, a tick per line |
-| 10.0–11.0 | Red card: `PRESS TAB.` | swell into hit |
-| 11.0–14.5 | Tab completes a command, a flag and a value; the command runs | thock per Tab, click per choice |
-| 14.5–17.0 | `guide list`, then `guide measurements` | hit, swell to the cut |
-| 17.0–17.5 | Black | digital silence |
-| 17.5–20.5 | Startup time counts down; all eight libraries as bars | heavy hit, ticks slowing with the count |
-| 20.5–22.0 | Four-number summary | hit, a lock per number |
-| 22.0–25.0 | End card | heavy hit, tail |
+| 4.0–6.0 | Seven libraries appear and are struck out; `CLAMP` lands at 5.5 | chimes begin; a tick per name, a ratchet per strike |
+| 6.0–10.0 | The command enum, then `main`, from `demo/main.blood` | a tick per line |
+| 10.0–11.0 | Red card: `GET HELP.` | swell into hit |
+| 11.0–13.0 | `textsize --help`; at 12.0 the rows written as doc comments light up | a tick per line, a lock at 12.0 |
+| 13.0–15.0 | `textsize stats --help` | a tick per line |
+| 15.0–16.0 | Red card: `PRESS TAB.` | swell into hit |
+| 16.0–19.5 | Tab completes a command, a flag and a value; the command runs | thock per Tab, click per choice |
+| 19.5–20.5 | Red card: `READ ON.` | swell into hit |
+| 20.5–25.5 | Guide list, one guide as Markdown, then as the reader sees it | a hit per view |
+| 25.5–26.5 | Red card: `AGENTS TOO.` | swell into hit |
+| 26.5–30.5 | Five models' scores and quotes, from `demo/reviews/` | a rising chime per row |
+| 30.5–31.0 | Blank | digital silence |
+| 31.0–34.0 | Startup time counts down; all eight libraries as bars | hit and chord, ticks slowing with the count |
+| 34.0–35.5 | Four-number summary | a lock per number |
+| 35.5–38.5 | End card | hit and chord, tail |
 
 ## Changing it
 
 - **Benchmark figures:** `BENCH`, from `demo/bench/bench.py`. The headline, bars, order and ratio all follow it.
 - **Code on screen:** `DERIVE_CODE` and `MAIN_CODE` are copies of `demo/main.blood`. Update them together.
+- **Help and guide text:** `ROOT_HELP`, `STATS_HELP`, `MENU`, `TOPICS` and `GUIDE_SOURCE` are what the demo prints.
+- **Reviews:** `REVIEWS` holds verbatim excerpts. Take new ones from `demo/reviews/results/`.
+- **Colours and harmony:** the palette constants and `HARMONY`.
 - **Timing:** the `T_*` cues. Ticks follow the picture.
 - **Reusable pieces:** `number`, `red_card`, `header`, `bar`, `glow`, `code_scene`, `menu_row`.
 
-`verify` reports display type as red on red because it compares glyphs with their own halo, and reports
-the menus' hard cuts as pops. Both are intended, so `render.sh` renders with `--no-verify`. Clip,
+`verify` reports display type as red on red because it compares glyphs with their own halo, dims
+the struck-out names on purpose, and reports hard cuts inside a scene as pops. These are intended, so `render.sh` renders with `--no-verify`. Clip,
 overlap and overflow counts should stay at 0.
