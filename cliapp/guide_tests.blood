@@ -110,6 +110,8 @@ test "guide discovery is optional and uses configured topics" {
 
         let help = invoke<FixtureCommand>(app, ["guide", "--help"], fixture_dispatch)?
         assert help.code == 0
+        assert !help.out.contains("Docs: ")
+        assert !help.out.contains("Version: ")
         assert help.out.contains("Usage: fixture guide [TOPIC]")
         assert help.out.contains("list, overview, formats")
         assert help.out.contains("fixture guide formats")

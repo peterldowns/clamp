@@ -45,7 +45,7 @@ pub fn run<T: cli.Command>(app: App, dispatch: |T| -> u8 fails E) -> u8 needs { 
             return show_root_help(app, move spec, .Long)
         }
         if args.len() == 2 && std.bytes.eq(args[1].view_of(), b"completion") {
-            return completion_help(app, spec)
+            return completion_help(spec)
         }
         return help_path(app, guide_spec(app, move spec), args.view_of()[1..])
     }
@@ -54,7 +54,7 @@ pub fn run<T: cli.Command>(app: App, dispatch: |T| -> u8 fails E) -> u8 needs { 
     }
     if !args.is_empty() && std.bytes.eq(args[0].view_of(), b"completion") {
         if args.len() == 2 && (std.bytes.eq(args[1].view_of(), b"--help") || std.bytes.eq(args[1].view_of(), b"-h")) {
-            return completion_help(app, spec)
+            return completion_help(spec)
         }
         if args.len() == 2 && completion_shell(args[1]) is .Some(shell) {
             return install_completion(spec, shell)
@@ -121,7 +121,8 @@ priv fn report<T: cli.Command>(app: App, usage: cli.Usage) -> u8 needs { std.sys
 }
 
 priv fn print_help(app: App, spec: cli.Spec, usage: str, text: str) -> u8 needs { std.sys.Env, std.sys.Stdio } {
-    let out = help_header(app)
+    let root_help = usage == cli.usage(spec, cli.ROOT_CMD)
+    let out = if root_help { help_header(app) } else { "" }
     if grouped_help(app, spec, usage, text) is .Some(grouped) {
         out.push(grouped)
     } else {
@@ -140,7 +141,7 @@ priv fn print_help(app: App, spec: cli.Spec, usage: str, text: str) -> u8 needs 
             out.push("    ${example.description}\n")
         }
     }
-    if app.show_completion && usage == cli.usage(spec, cli.ROOT_CMD) {
+    if app.show_completion && root_help {
         out.push("\nShell completion: ${spec.command_name(cli.ROOT_CMD)} completion <bash|zsh|fish>\n")
     }
     write_output(if use_color(1) { color_help(out) } else { out })
@@ -158,9 +159,8 @@ priv fn help_header(app: App) -> str {
     out
 }
 
-priv fn completion_help(app: App, spec: cli.Spec) -> u8 needs { std.sys.Env, std.sys.Stdio } {
-    let out = help_header(app)
-    out.push("Generate a shell completion script.\n\nUsage: ${spec.command_name(cli.ROOT_CMD)} completion <bash|zsh|fish>\n")
+priv fn completion_help(spec: cli.Spec) -> u8 needs { std.sys.Env, std.sys.Stdio } {
+    let out = "Generate a shell completion script.\n\nUsage: ${spec.command_name(cli.ROOT_CMD)} completion <bash|zsh|fish>\n"
     write_output(if use_color(1) { color_help(out) } else { out })
 }
 

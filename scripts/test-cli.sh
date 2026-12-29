@@ -60,7 +60,7 @@ expect "Version: 0.1.0+commit.$commit" sed -n '2p' "$tmp/root-help"
 ./bin/textsize bytes --help > "$tmp/help-flag"
 cmp "$tmp/help" "$tmp/help-flag"
 grep -Fq "textsize bytes 'café 🩸'" "$tmp/help"
-grep -Fq 'Docs: file://' "$tmp/help"
+if grep -Eq '^(Docs|Version):' "$tmp/help"; then exit 1; fi
 ./bin/textsize help stats > "$tmp/stats-help"
 ./bin/textsize stats --help > "$tmp/stats-help-flag"
 cmp "$tmp/stats-help" "$tmp/stats-help-flag"
@@ -74,12 +74,12 @@ if grep -Fq 'textsize --bytes' "$tmp/inspect-help"; then exit 1; fi
 ./bin/textsize help inspect stats > "$tmp/nested-help"
 ./bin/textsize inspect stats --help > "$tmp/nested-help-flag"
 cmp "$tmp/nested-help" "$tmp/nested-help-flag"
-case $(sed -n '1p' "$tmp/nested-help") in 'Docs: file://'*) ;; *) exit 1 ;; esac
-expect "Version: 0.1.0+commit.$commit" sed -n '2p' "$tmp/nested-help"
+if grep -Eq '^(Docs|Version):' "$tmp/nested-help"; then exit 1; fi
 grep -Fq "textsize inspect stats --format json 'café 🩸'" "$tmp/nested-help"
 ./bin/textsize completion --help > "$tmp/completion-help"
 ./bin/textsize help completion > "$tmp/help-completion"
 cmp "$tmp/completion-help" "$tmp/help-completion"
+if grep -Eq '^(Docs|Version):' "$tmp/completion-help"; then exit 1; fi
 escape=$(printf '\033')
 if grep -Fq "$escape" "$tmp/help"; then
     printf 'redirected help contains ANSI escape sequences\n' >&2

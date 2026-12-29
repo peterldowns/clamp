@@ -160,6 +160,8 @@ test "nested help and aliases select examples by exact command path" {
         let group = fixture(["help", "group"])?
         assert group.code == 0
         assert group.err == ""
+        assert !group.out.contains("Docs: ")
+        assert !group.out.contains("Version: ")
         assert group.out.contains("fixture group --help")
         assert !group.out.contains("fixture 'root value'")
         assert !group.out.contains("fixture group show sample")
@@ -169,7 +171,8 @@ test "nested help and aliases select examples by exact command path" {
         let child = fixture(["help", "group", "show"])?
         assert child.code == 0
         assert child.err == ""
-        assert child.out.starts_with("Docs: https://example.test/fixture\nVersion: 1.2.3+commit.a1b2c3\n\n")
+        assert !child.out.contains("Docs: ")
+        assert !child.out.contains("Version: ")
         assert child.out.contains("fixture group show sample\n    Show the sample value.")
         assert child.out.contains("possible values")
         assert !child.out.contains("fixture group --help")
@@ -311,6 +314,8 @@ test "completion help and invalid requests stay off the dispatch path" {
         let help = fixture(["help", "completion"])?
         assert help.code == 0
         assert help.err == ""
+        assert !help.out.contains("Docs: ")
+        assert !help.out.contains("Version: ")
         assert help.out.contains("fixture completion <bash|zsh|fish>")
         assert fixture(["completion", "--help"])?.out == help.out
 

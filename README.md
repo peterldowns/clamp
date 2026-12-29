@@ -130,7 +130,8 @@ Applications that render guide cards themselves can call
 
 The same command definition drives parsing, help, and shell completion. Help
 and errors use color on their respective terminals and honor `NO_COLOR` and
-`TERM=dumb`. Use `-- help` to pass the literal word `help` as a root
+`TERM=dumb`. The root help page shows the app's docs link and version. Use
+`-- help` to pass the literal word `help` as a root
 operand.
 
 In the demo, `bytes` and `words` share a positional-only argument struct.
