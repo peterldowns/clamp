@@ -18,27 +18,27 @@ mise run build
 mise run test
 mise run lint
 
-./textsize 'café 🩸'          # 6
-./textsize --bytes 'café 🩸'  # 10
-./textsize bytes 'café 🩸'    # 10
-./textsize words 'one  two three'  # 3
-./textsize stats 'café 🩸'    # all three counts as text
-./textsize stats --format json 'café 🩸'
-./textsize --help
-./textsize inspect stats --format json 'café 🩸'
-./textsize help inspect stats
-./textsize inspect stats --help
-./textsize guide
-./textsize guide list
-./textsize guide measurements
-./textsize --version
+./bin/textsize 'café 🩸'          # 6
+./bin/textsize --bytes 'café 🩸'  # 10
+./bin/textsize bytes 'café 🩸'    # 10
+./bin/textsize words 'one  two three'  # 3
+./bin/textsize stats 'café 🩸'    # all three counts as text
+./bin/textsize stats --format json 'café 🩸'
+./bin/textsize --help
+./bin/textsize inspect stats --format json 'café 🩸'
+./bin/textsize help inspect stats
+./bin/textsize inspect stats --help
+./bin/textsize guide
+./bin/textsize guide list
+./bin/textsize guide measurements
+./bin/textsize --version
 ```
 
 The build script embeds the current Git commit in the executable. It adds
 `.dirty` when the checkout has uncommitted changes and uses `unknown` when
 Git metadata is unavailable. The generated Blood entry point lives in
-`release_main.blood`, which Git ignores. The mise-built demo links to this
-README beside the executable.
+`release_main.blood`, which Git ignores. The build writes `bin/textsize`.
+The executable links to this README in the repository root.
 
 ### Testing cliapp
 
@@ -56,7 +56,7 @@ checks the Git-stamped version and the real process entry point.
 
 ### Shell completion
 
-Put the built `textsize` on your `PATH`, then load its generated script for
+Put the repository's `bin` directory on your `PATH`, then load the script for
 your shell.
 
 - For Bash, save and load the script with

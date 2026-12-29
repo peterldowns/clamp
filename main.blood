@@ -127,13 +127,18 @@ pub fn run(commit: str, docs_url: str) -> u8 needs { std.sys.Env, std.sys.Stdio 
     cliapp.run<Command>(app, dispatch)
 }
 
-/// The mise-built demo ships its docs alongside the executable.
+/// Find the project README relative to the demo executable.
 pub fn installed_docs_url() -> str needs { std.sys.Process } {
     try {
         let path = std.sys.Process.self_path()?
         let dir = std.path.parent(path)?
+        let root = if std.path.file_name_view(dir) is .Some(name) && name == "bin" {
+            std.path.parent(dir)?
+        } else {
+            dir.clone()
+        }
         let url = "file://"
-        std.enc.push_percent(mut url, std.path.join(dir, "README.md"), .Path)
+        std.enc.push_percent(mut url, std.path.join(root, "README.md"), .Path)
         url
     } catch {
         std.sys.IoError { .. } | std.NotFound { .. } => "README.md",

@@ -19,4 +19,5 @@ pub fn main() -> u8 needs { std.sys.Env, std.sys.Stdio, std.sys.Process } {
 }
 EOF
 mv "$stamp" release_main.blood
-blood build textsize.release.main -o ./textsize
+mkdir -p bin
+blood build textsize.release.main -o ./bin/textsize
