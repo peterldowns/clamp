@@ -136,9 +136,13 @@ priv fn CompletionShell.to_cli(shell: CompletionShell) -> cli.Shell {
     }
 }
 
+/// The first line of an answer that holds std.cli rules.
+priv const RULES: str = "# clamp rules"
+
 // Each script sends the command line up to the cursor. An answer that starts with '# clamp values'
-// holds one candidate per line, which is read as text. Any other answer is a set of std.cli rules,
-// which the shell runs.
+// holds one candidate per line, which is read as text. One that starts with '# clamp rules' holds
+// std.cli rules, which the shell runs. Anything else, such as text that the program printed before
+// clamp answered, is ignored: it could hold a file name or other text that nobody meant to run.
 
 // std.cli's rules pick their own shell options: compopt turns on file name quoting or turns off
 // the file fallback, and the closing `complete` call asks for that fallback only when no argument
@@ -171,6 +175,8 @@ __clamp_@IDENT@() {
         fi
         return 0
     fi
+    [[ "$rules" == '# clamp rules'$'\n'* ]] || return 0
+    rules=${rules#*$'\n'}
     complete() {
         [[ "$1 $2" == "-o default" ]] && fallback=1
         (( BASH_VERSINFO[0] >= 4 )) || builtin complete "${@:1:$#-2}" __clamp_@IDENT@ "${@:$#}"
@@ -216,7 +222,8 @@ if [[ $clamp_rules == '# clamp values '* ]]; then
     fi
     return
 fi
-eval "$clamp_rules"
+[[ $clamp_rules == '# clamp rules'$'\n'* ]] || { _files; return; }
+eval "${clamp_rules#*$'\n'}"
 "#
 
 // Use a clean child registry so loading fresh rules cannot replace the installed
@@ -235,6 +242,8 @@ function __clamp_@IDENT@
         end
         return
     end
+    test "$rules[1]" = '# clamp rules'; or return
+    set -e rules[1]
     printf '%s\n' $rules | command fish --no-config -c '
         set -g fish_complete_path
         source

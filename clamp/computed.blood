@@ -35,7 +35,7 @@ pub fn Line.shared<S: cli.Command>(line: Line) -> S fails { cli.Usage } {
 ///
 /// `complete` is asked about each value being typed. Return `.Some(candidates)` to offer exactly
 /// those, or `.None` to leave the value to its type and its `complete` attribute. It runs instead
-/// of `dispatch`, and must not print.
+/// of `dispatch`. If it prints to standard output, that Tab offers no computed values.
 @inline
 pub fn run_with_completion<T: cli.Command>(app: App, complete: |Line| -> Option<Vec<Candidate>>, dispatch: |T| -> u8 fails E) -> u8
     needs { std.sys.Env, std.sys.Stdio } fails E {
@@ -271,7 +271,7 @@ priv fn is_control(ch: u32) -> bool {
     ch < 32 || (ch >= 127 && ch < 160)
 }
 
-/// The first line of an answer that holds values. Anything else is rules for the shell to run.
+/// The first line of an answer that holds values. See `RULES` for the other kind.
 priv const VALUES: str = "# clamp values"
 
 /// One value per line, as text that no shell script runs. Bash gets the text to insert, quoted.

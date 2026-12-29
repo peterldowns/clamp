@@ -197,15 +197,16 @@ test "each shell gets values as text it can read a line at a time" {
     assert tab(["zsh", "sh service deploy --untagged --tag "])? == "# clamp values 0\n"
 }
 
-test "a script from clamp 0.1, and a word that isn't a value, get the usual rules" {
+test "a word that isn't a value gets marked rules, and a script from clamp 0.1 gets them plain" {
     for shell in ["bash", "zsh", "fish"] {
         let rules = tab([shell.clone()])?
-        assert !rules.starts_with(VALUES) && rules.contains("untagged")
+        let marked = "$RULES\n$rules"
+        assert !rules.starts_with("# clamp") && rules.contains("untagged")
         assert tab([shell.clone(), "sh serv"])?.starts_with(VALUES)
-        assert tab([shell.clone(), "sh service dep"])? == rules
-        assert tab([shell.clone(), "sh service deploy --"])? == rules
+        assert tab([shell.clone(), "sh service dep"])? == marked
+        assert tab([shell.clone(), "sh service deploy --"])? == marked
         provide { std.sys.Env.Test, std.sys.Stdio.Capture } {
-            assert invoke<Ship>(ship_app(), ["__complete", shell.clone(), "sh service deploy "], |_| { 99 })?.out == rules
+            assert invoke<Ship>(ship_app(), ["__complete", shell.clone(), "sh service deploy "], |_| { 99 })?.out == marked
         }
     }
 }

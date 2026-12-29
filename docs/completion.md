@@ -158,9 +158,9 @@ directory from an option, the environment, or a configuration file.
 
 ### What to expect
 
-- The function runs on every Tab, so keep it quick. It must not print to standard
-  output, because the shell script runs unexpected output as code. Standard error
-  is discarded.
+- The function runs on every Tab, so keep it quick. Don't print from it: the shell
+  script ignores an answer with other text on standard output before it, so that
+  Tab falls back to file names or nothing. Standard error is discarded.
 - Candidates are never run as shell code. Spaces, quotes, `$`, and other special
   characters are quoted when they are inserted. A candidate that contains a line
   break or another control character is left out.

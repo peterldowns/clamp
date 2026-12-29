@@ -59,9 +59,11 @@ pub fn run<T: cli.Command>(app: App, dispatch: |T| -> u8 fails E) -> u8 needs { 
         return help_path(app, listed, names)
     }
     if !args.is_empty() && std.bytes.eq(args[0].view_of(), b"__complete") {
-        // Words after the shell are the command line, which only `run_with_completion` reads.
+        // Words after the shell are the command line, which only `run_with_completion` reads. A
+        // script that sends it also expects a marker on the rules. One from clamp 0.1 doesn't.
         if args.len() >= 2 && completion_shell(args[1]) is .Some(shell) {
-            return write_output(live_completion(presentation_spec<T>(app, move spec), shell))
+            let rules = live_completion(presentation_spec<T>(app, move spec), shell)
+            return write_output(if args.len() > 2 { "$RULES\n$rules" } else { rules })
         }
         return 2
     }

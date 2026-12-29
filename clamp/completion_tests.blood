@@ -87,10 +87,19 @@ test "Fish offers both flag spellings and refreshes an already loaded completion
     }
 }
 
+test "scripts never run text that the program printed before its answer" {
+    provide { std.sys.SystemEnv, std.sys.SystemFs, std.sys.SystemProcess } {
+        check_shell("bash", ["--noprofile", "--norc"], BASH_NOISE_PROBE)?
+        check_shell("zsh", ["-f"], ZSH_NOISE_PROBE)?
+    }
+}
+
 priv const MOCK_PROVIDER: str = r#"printf '<%s>' "$@" > request
 if [ -e values ]; then
     exec cat values
-elif [ -e upgraded ]; then
+fi
+echo '# clamp rules'
+if [ -e upgraded ]; then
     exec cat after.rules
 elif [ -e hinted ]; then
     exec cat hints.rules
@@ -174,6 +183,29 @@ if (( BASH_VERSINFO[0] >= 4 )); then
 else
     [[ "$(complete -p sh)" != *"-o default"* ]] || exit 1
 fi
+"#
+
+priv const BASH_NOISE_PROBE: str = r#"source ./bootstrap
+for answer in '# clamp rules' '# clamp values 0' '# clamp rulesets' ''; do
+    printf '%s\n' 'touch ran' '$(touch ran)' "$answer" 'touch ran' > values
+    COMP_LINE='sh ' COMP_POINT=3 COMP_WORDS=(sh "") COMP_CWORD=1
+    __clamp_sh
+    [[ "${#COMPREPLY[@]}" == 0 && ! -e ran ]] || exit 1
+done
+"#
+
+priv const ZSH_NOISE_PROBE: str = r#"_files() { fell_back=1 }
+probe() {
+    local -a words=(sh "")
+    local CURRENT=2 QIPREFIX= IPREFIX= PREFIX= SUFFIX=
+    source ./bootstrap
+}
+for answer in '# clamp rules' '# clamp values 0' '# clamp rulesets' ''; do
+    fell_back=0
+    printf '%s\n' 'touch ran' '$(touch ran)' "$answer" 'touch ran' > values
+    probe
+    [[ $fell_back == 1 && ! -e ran ]] || exit 1
+done
 "#
 
 priv const ZSH_VALUE_PROBE: str = r#"compset() { skipped=$2 }
