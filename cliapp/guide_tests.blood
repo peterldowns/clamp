@@ -13,7 +13,6 @@ priv fn guide_fixture() -> App {
 test "guides serve offline cards and list configured topics" {
     provide { std.sys.Env.Test, std.sys.Stdio.Capture } {
         let app = guide_fixture()
-        std.sys.Stdio.Capture.set_tty(true)
         let overview = invoke<FixtureCommand>(app, ["guide"], fixture_dispatch)?
         assert overview.code == 0
         assert overview.out == "# Overview\n"
@@ -30,6 +29,61 @@ test "guides serve offline cards and list configured topics" {
         app.guides = [GuideTopic { topic: "formats", summary: "Choose output.", markdown: "Formats" }]
         assert invoke<FixtureCommand>(app, ["guide"], fixture_dispatch)?.out ==
             invoke<FixtureCommand>(app, ["guide", "list"], fixture_dispatch)?.out
+    }
+}
+
+test "guide color is automatic on a terminal and preserves Markdown when disabled" {
+    provide { std.sys.Env.Test, std.sys.Stdio.Capture } {
+        let app = guide_fixture()
+        let plain = invoke<FixtureCommand>(app, ["guide", "formats"], fixture_dispatch)?.out
+        assert plain == "# Formats\n\nTry JSON.\n"
+        std.sys.Stdio.Capture.set_tty(true)
+        let colored = invoke<FixtureCommand>(app, ["guide", "formats"], fixture_dispatch)?.out
+        assert colored.contains("\u{1b}[")
+        assert colored.contains("Formats")
+        assert !colored.contains("# Formats")
+        std.sys.Env.Test.set("NO_COLOR", "1")
+        assert invoke<FixtureCommand>(app, ["guide", "formats"], fixture_dispatch)?.out == plain
+        std.sys.Env.Test.unset("NO_COLOR")
+        std.sys.Env.Test.set("TERM", "dumb")
+        assert invoke<FixtureCommand>(app, ["guide", "formats"], fixture_dispatch)?.out == plain
+    }
+}
+
+test "guide directories load Markdown in YAML index order" {
+    provide { std.sys.MemFs } {
+        std.sys.write_text("/topics.yaml", "formats: Choose output.\noverview: 'Start: here.'\n")?
+        std.sys.write_text("/formats.md", "# Formats\n\nTry `--format json`.\n")?
+        std.sys.write_text("/overview.md", "# Overview\n")?
+        let guides = cliapp.load_guides("/")?
+        assert guides.len() == 2
+        assert guides[0].topic == "formats"
+        assert guides[0].markdown == "# Formats\n\nTry `--format json`.\n"
+        assert guides[1].topic == "overview"
+        assert guides[1].summary == "Start: here."
+    }
+}
+
+test "guide loader reports invalid manifests and missing cards" {
+    provide { std.sys.MemFs } {
+        for invalid in ["overview: One\noverview: Two\n", "../other: Out of directory\n", "list: Reserved\n", "- overview\n"] {
+            std.sys.write_text("/topics.yaml", invalid)?
+            let diagnostic = try {
+                let _ = cliapp.load_guides("/")?
+                ""
+            } catch {
+                err => err.path.clone(),
+            }
+            assert diagnostic == "/topics.yaml"
+        }
+        std.sys.write_text("/topics.yaml", "missing: A missing card.\n")?
+        let missing = try {
+            let _ = cliapp.load_guides("/")?
+            ""
+        } catch {
+            err => err.path.clone(),
+        }
+        assert missing == "/missing.md"
     }
 }
 

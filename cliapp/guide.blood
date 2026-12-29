@@ -1,10 +1,17 @@
 namespace cliapp
 
 /// An offline guide card. Use unique topic names and reserve "list" for the index.
+@derive(std.Json)
 pub struct GuideTopic {
     topic: str,
     summary: str,
     markdown: str,
+}
+
+/// Render a guide for a terminal, or return its Markdown for pipes and files.
+pub fn render_guide(markdown: str, width: u64, color: bool) -> str {
+    let text = if color { md.to_ansi(markdown, width) } else { markdown.clone() }
+    if text.ends_with("\n") { text } else { "$text\n" }
 }
 
 priv fn guide_spec(app: App, move spec: cli.Spec) -> cli.Spec {
@@ -42,8 +49,7 @@ priv fn run_guide(app: App, move spec: cli.Spec, args: [std.bytes.Bytes]) -> u8 
     if topic == "list" { return list_guides(app, program) }
     for guide in app.guides {
         if guide.topic == topic {
-            let body = guide.markdown
-            return write_output(if body.ends_with("\n") { body.clone() } else { "$body\n" })
+            return write_output(render_guide(guide.markdown, 80, use_color(1)))
         }
     }
     if args.len == 0 { return list_guides(app, program) }

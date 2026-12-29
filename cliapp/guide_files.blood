@@ -1,0 +1,68 @@
+namespace cliapp
+
+/// A diagnostic for reading a guide directory, its YAML index, or a Markdown card.
+pub struct GuideLoadError {
+    path: str,
+    message: str,
+}
+
+/// Read topics.yaml, an ordered mapping of topic IDs to summaries. Each topic
+/// has a matching <topic>.md file in the same directory.
+pub fn load_guides(directory: str) -> Vec<GuideTopic> needs { std.sys.Fs } fails { GuideLoadError } {
+    let index = std.path.join(directory, "topics.yaml")
+    let source = read_guide_file(index)?
+    let options = yaml.Options.default()
+    options.allow_duplicate_keys = false
+    let doc = yaml.parse_with(source, options) catch {
+        err => fail GuideLoadError { path: index.clone(), message: "${err.line}:${err.col}: ${err.msg}" },
+    }
+    let .Some(root) = doc.root_id() else {
+        fail GuideLoadError { path: index.clone(), message: "expected a YAML mapping of topic IDs to summaries" }
+    }
+    if !(doc.kind(root) is .Map) {
+        fail GuideLoadError { path: index.clone(), message: "expected a YAML mapping of topic IDs to summaries" }
+    }
+
+    let guides: Vec<GuideTopic> = []
+    let entry = doc.first_child(root)
+    while entry is .Some(key) {
+        let .Some(topic) = doc.as_str(key) else {
+            fail GuideLoadError { path: index.clone(), message: "expected a topic ID" }
+        }
+        if !valid_guide_id(topic) {
+            fail GuideLoadError { path: index.clone(), message: "invalid guide topic '$topic'" }
+        }
+        let .Some(value) = doc.next_child(root, key) else {
+            fail GuideLoadError { path: index.clone(), message: "expected a summary for '$topic'" }
+        }
+        let .Some(summary) = doc.as_str(value) else {
+            fail GuideLoadError { path: index.clone(), message: "expected a text summary for '$topic'" }
+        }
+        if summary.trim().is_empty() || summary.contains("\n") || summary.contains("\r") {
+            fail GuideLoadError { path: index.clone(), message: "expected a nonempty single-line summary for '$topic'" }
+        }
+        let path = std.path.join(directory, "$topic.md")
+        let markdown = read_guide_file(path)?
+        guides.push(GuideTopic { topic, summary, markdown })
+        entry = doc.next_child(root, value)
+    }
+    guides
+}
+
+priv fn valid_guide_id(topic: str) -> bool {
+    if topic.is_empty() || topic == "list" { return false }
+    let bytes: [u8] = topic
+    for i in 0..bytes.len {
+        let byte = bytes[i]
+        let alnum = (byte >= 'a' && byte <= 'z') || (byte >= '0' && byte <= '9')
+        if !alnum && !(i > 0 && byte == '-') { return false }
+    }
+    true
+}
+
+priv fn read_guide_file(path: str) -> str needs { std.sys.Fs } fails { GuideLoadError } {
+    std.sys.Fs.read_text(path) catch {
+        std.sys.IoError { kind, .. } => fail GuideLoadError { path: path.clone(), message: "could not read file (${std.text.show(kind)})" },
+        std.Malformed { .. } => fail GuideLoadError { path: path.clone(), message: "expected a UTF-8 file" },
+    }
+}
