@@ -137,24 +137,23 @@ as anecdotes.
 >
 > Gemini 4 Neon, on what works best
 
-All five raised the same weakness: the program prints a completion script but
-doesn't say how to install it. The steps are in
-[Shell completion](docs/completion.md#install-the-script), not yet in the program
-itself. The [prompt and script](demo/reviews/) are in the repository.
+All five raised the same weakness: the program printed a completion script but
+didn't say how to install it. Since those reviews, `completion --help` and the
+script itself give the steps. The [prompt and script](demo/reviews/) are in the repository.
 
 ## Install
 
 You need Blood 0.0.26 and Clang 16 or newer. In a Blood project, run this with
-the repository and a tag or full commit SHA in place of `OWNER/REPO@REF`:
+a tag or full commit SHA in place of `REF`:
 
 ```sh
-blood pkg add github:OWNER/REPO@REF --path clamp --caps Env,Fs,Stdio
+blood pkg add github:peterldowns/clamp@REF --path clamp --caps Env,Fs,Stdio
 ```
 
 With a tag, this adds the following dependency to `package.blood`:
 
 ```blood
-Dep { name: "clamp", source: .Git { url: "https://github.com/OWNER/REPO.git", tag: "REF", path: "clamp" }, caps: [.Env, .Fs, .Stdio] }
+Dep { name: "clamp", source: .Git { url: "https://github.com/peterldowns/clamp.git", tag: "REF", path: "clamp" }, caps: [.Env, .Fs, .Stdio] }
 ```
 
 clamp uses `.Env` and `.Stdio` to read arguments and print. It needs `.Fs` for
