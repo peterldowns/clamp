@@ -1,12 +1,12 @@
 #!/bin/sh
 # Ask five models to use and review the demo CLI through pi. Each starts in an empty directory with
 # only a shell, no project context, and no hint of who made the program.
-# Usage: demo/reviews/run.sh   (build the demo first with demo/bench/build.sh)
+# Usage: demo/reviews/run.sh [path/to/textsize]   (default: demo/bin/textsize, from demo/bench/build.sh)
 set -eu
 here=$(cd "$(dirname "$0")" && pwd)
 work=$(mktemp -d)
 mkdir -p "$here/results" "$work/bin"
-cp "$here/../bin/textsize" "$work/bin/textsize"
+cp "${1:-$here/../bin/textsize}" "$work/bin/textsize"
 review() {
     mkdir -p "$work/$1"
     cd "$work/$1"
@@ -22,4 +22,4 @@ review kimi vercel-ai-gateway "moonshotai/kimi-k3.1-pro" &
 review deepseek vercel-ai-gateway deepseek/deepseek-v4-pro-0813 &
 wait
 echo "logs: $work"
-grep -H "^RATING" "$here"/results/*.md
+grep -HE "^(STRUGGLED|WORST|BEST|SUMMARY):" "$here"/results/*.md

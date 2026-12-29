@@ -3,53 +3,52 @@
 ## Commands it ran
 
 ```sh
-textsize --help; printf '\nexit: %s\n' "$?"; textsize; printf '\nexit: %s\n' "$?"
+textsize --help; printf '\n[exit %s]\n' "$?"; textsize; printf '\n[exit %s]\n' "$?"
 ```
 
 ```sh
-textsize stats --help; textsize guide --help; textsize completion --help; textsize words --help; textsize bytes --help; textsize statz; printf 'exit: %s\n' "$?"
+textsize stats --help; textsize guide --help; textsize completion --help; textsize stat 'naïve café 🩸'; printf '\n[exit %s]\n' "$?"; textsize stats --jsno 'naïve café 🩸'; printf '\n[exit %s]\n' "$?"
 ```
 
 ```sh
-textsize stats --format json 'naïve café 🩸'; printf 'exit: %s\n' "$?"; textsize guide; textsize guide list; textsize guide overview; textsize guide measurements; textsize guide output; textsize stats --format yaml 'naïve café 🩸'; printf 'exit: %s\n' "$?"; textsize completion zsh; printf '\nexit: %s\n' "$?"
+textsize stats --format json 'naïve café 🩸'; textsize stats 'naïve café 🩸'; textsize guide; textsize guide measurements; textsize guide output; textsize stats --format jsno 'naïve café 🩸'; printf '\n[exit %s]\n' "$?"; textsize stats --format json; printf '\n[exit %s]\n' "$?"; textsize completion zsh
 ```
 
 ```sh
-textsize help completion; textsize completion; printf 'exit: %s\n' "$?"; textsize completion powershell; printf 'exit: %s\n' "$?"; textsize __complete zsh; printf 'exit: %s\n' "$?"; textsize stats 'naïve' 'café' '🩸'; printf 'exit: %s\n' "$?"
-```
-
-```sh
-textsize stats --format json -- '-hello world'; textsize stats --format json 'example.txt'; textsize stats --format json $'e\u0301\u2003x'
-```
-
-```sh
-textsize stats --format json 'é x'
+textsize guide list; textsize stats -- --jsno; textsize stats --format=json 'naïve café 🩸'; textsize __complete zsh
 ```
 
 ## Review
 
-`textsize stats --format json 'naïve café 🩸'` returned:
+### What I ran
+
+`textsize stats --format json 'naïve café 🩸'` returned all measurements in one JSON object:
 
 ```json
 {"bytes":17,"code_points":12,"words":3}
 ```
 
-**Definitions.** `textsize guide measurements` says code points are Unicode scalar values, so a combining mark counts separately. Words are runs of non-whitespace characters separated by Unicode whitespace; punctuation and emoji can count as words on their own.
+`textsize --help` pointed me to `guide`. Running `textsize guide` opened a short getting-started page, which pointed to `textsize guide list`. The list described each topic, and `textsize guide measurements` answered my question precisely: **code points count Unicode scalar values, so a combining mark counts separately.**
 
-**Incorrect invocations.** All of these exited with status 2:
+### How well it helps you recover
 
-| Invocation | Response |
+All five incorrect invocations exited with status 2:
+
+| What I ran | Did it get me to a correct command? |
 |---|---|
-| `textsize` | Said a subcommand was required, showed usage, and pointed to `--help`. |
-| `textsize statz` | Rejected the unknown subcommand and suggested `stats`. |
-| `textsize stats --format yaml 'naïve café 🩸'` | Rejected `yaml` and listed `text` and `json` as valid formats. |
-| `textsize stats naïve café 🩸` | Flagged `café` as an unexpected argument, but didn’t suggest quoting the text. |
+| `textsize` | It said a subcommand was required and pointed to `--help`. That worked, but the error itself didn’t name any subcommands. |
+| `textsize stat 'naïve café 🩸'` | Yes. It suggested `stats`; replacing `stat` worked. |
+| `textsize stats --jsno 'naïve café 🩸'` | Not directly. It suggested `-- --jsno`, which I verified treats `--jsno` as literal input. I needed `textsize stats --help` to find `--format json`. |
+| `textsize stats --format jsno 'naïve café 🩸'` | Yes. It listed `text` and `json` as valid values, so the fix was clear. |
+| `textsize stats --format json` | Yes. It named the missing `<TEXT>` argument, and adding it worked. |
 
-**Zsh completion.** I ran `textsize completion zsh` and confirmed it emits a script starting with `#compdef textsize`. To set it up, save that output as `_textsize` in a directory on zsh’s `fpath`, then initialize completion with `compinit` (or start a new shell if your startup configuration already does that). I did not install or activate it. The program documents how to generate the script, not where to put it or how to load it.
+### Interface review
 
-**Discoverability.** The main workflow is easy to learn: top-level help points straight to `stats` and the offline guides, `stats --help` lists both output formats, and `guide output` gives an exact JSON example and field names. The typo suggestion also makes recovery quick. The gaps are at the edges: `<TEXT>` doesn’t explicitly say “one literal argument,” the error for unquoted text doesn’t explain the fix, and the generated completion rules offer filenames for an argument that measures literal text. Completion generation is easy to discover; setup assumes prior zsh knowledge.
+- **Help and documentation:** Top-level help is short and gives every subcommand a one-line description. `stats --help` shows the required argument, the default format, and all accepted format values. The longer guides are useful once found: `guide output` gives a copyable command and its exact output. The small navigation cost is that top-level help advertises `guide` but not `guide list`; running `guide` alone opens an overview rather than the topic index.
+- **Output:** The default report has readable labels. JSON mode emitted just one object with named numeric fields and no surrounding prose. The example in `guide output` showed the same structure, so an agent didn’t have to infer it from the human-readable report.
+- **Zsh completion:** `textsize completion --help` gives explicit setup instructions: create `~/.zfunc`, run `textsize completion zsh > ~/.zfunc/_textsize`, put `fpath=(~/.zfunc $fpath)` in `~/.zshrc` before any `compinit` call, and add `autoload -Uz compinit && compinit` if it isn’t already configured. Then open a new shell with `textsize` on `PATH`. I generated the script to stdout but did not install it. The generated rules include subcommands, format values, and guide topics. They also offer filenames for `<TEXT>`, even though the argument takes literal text. I inspected the rules, not live Tab behavior.
 
-RATING: 8/10
-BEST: The offline guides give precise counting rules and a copyable JSON example.
-WORST: The completion command emits a script but leaves users to figure out how zsh loads it.
-SUMMARY: Use `stats --format json` with one quoted argument; `guide measurements` explains the counts.
+STRUGGLED: Needed `stats --help` to find the JSON flag; needed `guide list` after bare `guide` opened the overview, then `guide measurements` for the definition; bare `textsize` sent me to help instead of listing commands; mistyped `stats` as `stat`; tried `--jsno` and got a literal-input hint instead of a format hint; mistyped `json` as `jsno`; omitted `<TEXT>`; needed `completion --help` for the zsh setup
+WORST: An unknown option can produce a valid but misleading suggestion that changes what the command does instead of helping find the right flag.
+BEST: Subcommand help spells out required arguments, defaults, and accepted values without making you consult the longer guides.
+SUMMARY: Start with `--help`, use subcommand help for syntax, and run `guide list` for examples.
