@@ -114,9 +114,9 @@ and a matching `<topic>.md` for each entry. Calling that helper requires
 `std.sys.Fs` in the application. Inline and embedded cards use the runner's
 usual environment and standard I/O services.
 
-With a nonempty list, cliapp registers `guide`, lists summaries with
-`guide list`, and offers topics in help and shell completion. Bare `guide`
-opens `overview` when present and otherwise lists topics. The demo uses the
+With a nonempty list, cliapp registers `guide`, lists aligned summaries and
+usage hints with `guide list`, and offers topics in help and shell completion.
+Bare `guide` opens `overview` when present and otherwise lists topics. The demo uses the
 YAML loader during the build and embeds the cards in `bin/textsize`. Edit
 the files in [guides/](guides/) and rebuild, or run
 `blood run -- guide <topic>` from the repository root to preview edits.

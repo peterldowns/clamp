@@ -23,7 +23,7 @@ test "guides serve offline cards and list configured topics" {
 
         let index = invoke<FixtureCommand>(app, ["guide", "list"], fixture_dispatch)?
         assert index.code == 0
-        assert index.out == "fixture guide topics:\n  overview  Start here.\n  formats  Choose output.\n"
+        assert index.out == "fixture guide topics (run fixture guide <topic>, or fixture guide --help):\n  overview  Start here.\n  formats   Choose output.\n"
         assert index.err == ""
 
         app.guides = [GuideTopic { topic: "formats", summary: "Choose output.", markdown: "Formats" }]
@@ -36,17 +36,24 @@ test "guide color is automatic on a terminal and preserves Markdown when disable
     provide { std.sys.Env.Test, std.sys.Stdio.Capture } {
         let app = guide_fixture()
         let plain = invoke<FixtureCommand>(app, ["guide", "formats"], fixture_dispatch)?.out
+        let plain_index = invoke<FixtureCommand>(app, ["guide", "list"], fixture_dispatch)?.out
         assert plain == "# Formats\n\nTry JSON.\n"
         std.sys.Stdio.Capture.set_tty(true)
         let colored = invoke<FixtureCommand>(app, ["guide", "formats"], fixture_dispatch)?.out
         assert colored.contains("\u{1b}[")
         assert colored.contains("Formats")
         assert !colored.contains("# Formats")
+        let colored_index = invoke<FixtureCommand>(app, ["guide", "list"], fixture_dispatch)?.out
+        assert colored_index.starts_with("\u{1b}[1mfixture guide topics\u{1b}[0m")
+        assert colored_index.contains("run \u{1b}[1mfixture guide <topic>\u{1b}[0m")
+        assert colored_index.contains("  \u{1b}[1mformats\u{1b}[0m   Choose output.")
         std.sys.Env.Test.set("NO_COLOR", "1")
         assert invoke<FixtureCommand>(app, ["guide", "formats"], fixture_dispatch)?.out == plain
+        assert invoke<FixtureCommand>(app, ["guide", "list"], fixture_dispatch)?.out == plain_index
         std.sys.Env.Test.unset("NO_COLOR")
         std.sys.Env.Test.set("TERM", "dumb")
         assert invoke<FixtureCommand>(app, ["guide", "formats"], fixture_dispatch)?.out == plain
+        assert invoke<FixtureCommand>(app, ["guide", "list"], fixture_dispatch)?.out == plain_index
     }
 }
 

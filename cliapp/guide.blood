@@ -56,10 +56,21 @@ priv fn run_guide(app: App, move spec: cli.Spec, args: [std.bytes.Bytes]) -> u8 
     write_error("error: unknown guide topic '$topic'\nRun '$program guide list' to see available topics.\n", 2)
 }
 
-priv fn list_guides(app: App, program: str) -> u8 needs { std.sys.Stdio } {
-    let out = "$program guide topics:\n"
+priv fn list_guides(app: App, program: str) -> u8 needs { std.sys.Env, std.sys.Stdio } {
+    let color = use_color(1)
+    let bold = if color { "\u{1b}[1m" } else { "" }
+    let reset = if color { "\u{1b}[0m" } else { "" }
+    let out = "$bold$program guide topics$reset (run $bold$program guide <topic>$reset, or $bold$program guide --help$reset):\n"
+    let width = 0u64
     for guide in app.guides {
-        out.push("  ${guide.topic}  ${guide.summary}\n")
+        width = std.num.max(width, guide.topic.str_width())
+    }
+    for guide in app.guides {
+        out.push("  $bold${guide.topic}$reset")
+        for _ in guide.topic.str_width()..(width + 2) {
+            out.push(" ")
+        }
+        out.push("${guide.summary}\n")
     }
     write_output(out)
 }
