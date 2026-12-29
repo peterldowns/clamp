@@ -200,7 +200,22 @@ becomes an "additional help topic" with plain text.
 [demo/bench](demo/bench) has the same program written with all eight libraries
 and the script that measures them.
 
-<!-- BENCH -->
+Time from spawn to exit for `stats --format json`, on an Apple M4:
+
+| Library | Median | Binary |
+| --- | ---: | ---: |
+| argh | 1.36 ms | 0.45 MB |
+| usage-rs | 1.38 ms | 0.72 MB |
+| clap | 1.44 ms | 1.10 MB |
+| **clamp** | **1.48 ms** | **1.18 MB** |
+| cobra | 2.24 ms | 4.89 MB |
+| kong | 2.49 ms | 6.10 MB |
+| argparse | 21.69 ms | Python |
+| click | 22.56 ms | Python |
+
+clamp starts about 0.1 ms behind the three Rust libraries, 1.5 times as fast as
+the Go ones and 15 times as fast as the Python ones. Each figure is the middle of
+three runs of 300 rounds, with every program built with stock release settings.
 
 ## More
 
