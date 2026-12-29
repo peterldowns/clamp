@@ -1,4 +1,4 @@
-namespace cliapp
+namespace clamp
 
 /// A diagnostic for reading a guide directory, its YAML index, or a Markdown card.
 pub struct GuideLoadError {

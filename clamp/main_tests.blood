@@ -1,4 +1,4 @@
-namespace cliapp
+namespace clamp
 
 @derive(cli.Command)
 priv struct FixtureRoot {
@@ -89,7 +89,7 @@ priv fn invoke<T: cli.Command>(app: App, args: [str], dispatch: |T| -> u8 fails 
     std.sys.Stdio.Capture.clear_stdout()
     std.sys.Stdio.Capture.clear_stderr()
     for arg in args { std.sys.Env.Test.push_arg(arg) }
-    let code = cliapp.run<T>(app, dispatch)?
+    let code = clamp.run<T>(app, dispatch)?
     Invocation {
         code,
         out: std.sys.Stdio.Capture.stdout_text()?,
@@ -270,7 +270,7 @@ test "help and error color honor terminal state and environment" {
 test "a broken output pipe returns an I/O exit status" {
     provide { std.sys.Env.Test, std.sys.Stdio.BrokenPipe } {
         std.sys.Env.Test.push_arg("--help")
-        assert cliapp.run<FixtureCommand>(fixture_app(), fixture_dispatch)? == 1
+        assert clamp.run<FixtureCommand>(fixture_app(), fixture_dispatch)? == 1
     }
 }
 

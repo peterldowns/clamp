@@ -1,4 +1,4 @@
-namespace cliapp
+namespace clamp
 
 @derive(Copy, cli.Value)
 priv enum CompletionShell {
@@ -34,19 +34,19 @@ priv fn live_completion(spec: cli.Spec, shell: cli.Shell) -> str {
 // Preserve matches from _arguments even if a later subcommand lookup fails.
 // On a bare dash, Zsh can treat short and long spellings as one unambiguous
 // insertion. Let the menu present both when the current command has multiple matches.
-priv const ZSH_RULES_START: str = r#"local -i cliapp_matches_before=${compstate[nmatches]} cliapp_status=0 cliapp_bare_dash=0
+priv const ZSH_RULES_START: str = r#"local -i clamp_matches_before=${compstate[nmatches]} clamp_status=0 clamp_bare_dash=0
 if [[ $PREFIX == - && -z $SUFFIX$IPREFIX$ISUFFIX ]] && (( ${words[(ie)--]} >= CURRENT )); then
-    cliapp_bare_dash=1
+    clamp_bare_dash=1
 fi
 {
 "#
 
-priv const ZSH_RULES_END: str = r#"} || cliapp_status=$?
-local -i cliapp_matches_added=$(( compstate[nmatches] - cliapp_matches_before ))
-if (( cliapp_bare_dash && cliapp_matches_added > 1 )); then
+priv const ZSH_RULES_END: str = r#"} || clamp_status=$?
+local -i clamp_matches_added=$(( compstate[nmatches] - clamp_matches_before ))
+if (( clamp_bare_dash && clamp_matches_added > 1 )); then
     compstate[insert]=
 fi
-(( cliapp_matches_added > 0 )) || return $cliapp_status
+(( clamp_matches_added > 0 )) || return $clamp_status
 "#
 
 /// Generate an installation script that refreshes the native completion rules on Tab.
@@ -92,7 +92,7 @@ priv fn completion_shell(word: std.bytes.Bytes) -> Option<cli.Shell> {
 // Keep the native Bash function and its registrations inside a subshell so each Tab
 // goes through this wrapper. NUL separators preserve spaces in completed values.
 priv const BASH_COMPLETION: str = r#"# Dynamic Bash completion for @NAME@
-__cliapp_@IDENT@() {
+__clamp_@IDENT@() {
     local candidate
     COMPREPLY=()
     while IFS= read -r -d '' candidate; do
@@ -107,21 +107,21 @@ __cliapp_@IDENT@() {
         done
     )
 }
-complete -o default -F __cliapp_@IDENT@ '@NAME@'
+complete -o default -F __clamp_@IDENT@ '@NAME@'
 "#
 
 // Zsh's native completion calls _arguments in the active completion function.
 priv const ZSH_COMPLETION: str = r#"#compdef @NAME@
 # Dynamic Zsh completion for @NAME@
-local cliapp_rules
-cliapp_rules=$(command "$words[1]" __complete zsh 2>/dev/null) || { _files; return; }
-eval "$cliapp_rules"
+local clamp_rules
+clamp_rules=$(command "$words[1]" __complete zsh 2>/dev/null) || { _files; return; }
+eval "$clamp_rules"
 "#
 
 // Use a clean child registry so loading fresh rules cannot replace the installed
 // wrapper or recursively autoload it. Keep the current command line as a single argument.
 priv const FISH_COMPLETION: str = r#"# Dynamic Fish completion for @NAME@
-function __cliapp_@IDENT@
+function __clamp_@IDENT@
     set -l tokens (commandline -opc)
     set -q tokens[1]; or return
     command "$tokens[1]" __complete fish 2>/dev/null | command fish --no-config -c '
@@ -130,5 +130,5 @@ function __cliapp_@IDENT@
         complete -C "$argv[1]"
     ' -- (commandline -cp)
 end
-complete -c '@NAME@' -f -a '(__cliapp_@IDENT@)'
+complete -c '@NAME@' -f -a '(__clamp_@IDENT@)'
 "#

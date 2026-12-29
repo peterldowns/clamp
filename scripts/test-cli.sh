@@ -127,31 +127,31 @@ if command -v bash >/dev/null 2>&1; then
 source "$1"
 COMP_WORDS=(./bin/textsize ins)
 COMP_CWORD=1
-__cliapp_textsize
+__clamp_textsize
 [[ "${COMPREPLY[*]}" == inspect ]] || exit 1
 COMP_WORDS=(./bin/textsize inspect st)
 COMP_CWORD=2
-__cliapp_textsize
+__clamp_textsize
 [[ "${COMPREPLY[*]}" == stats ]] || exit 1
 COMP_WORDS=(./bin/textsize inspect -)
 COMP_CWORD=2
-__cliapp_textsize
+__clamp_textsize
 [[ "${COMPREPLY[*]}" == "-h --help" ]] || exit 1
 COMP_WORDS=(./bin/textsize inspect --)
 COMP_CWORD=2
-__cliapp_textsize
+__clamp_textsize
 [[ "${COMPREPLY[*]}" == --help ]] || exit 1
 COMP_WORDS=(./bin/textsize inspect stats --format j)
 COMP_CWORD=4
-__cliapp_textsize
+__clamp_textsize
 [[ "${COMPREPLY[*]}" == json ]] || exit 1
 COMP_WORDS=(./bin/textsize guide mea)
 COMP_CWORD=2
-__cliapp_textsize
+__clamp_textsize
 [[ "${COMPREPLY[*]}" == measurements ]] || exit 1
 COMP_WORDS=(./bin/textsize completion z)
 COMP_CWORD=2
-__cliapp_textsize
+__clamp_textsize
 [[ "${COMPREPLY[*]}" == zsh ]]
 BASH
 fi

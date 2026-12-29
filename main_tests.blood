@@ -21,7 +21,7 @@ test "counts words across Unicode whitespace" {
     assert count_words("\u{2003}\t") == 0
 }
 
-test "textsize runs a nested command through cliapp" {
+test "textsize runs a nested command through clamp" {
     provide { std.sys.Env.Test, std.sys.Stdio.Capture } {
         for arg in ["inspect", "stats", "--format", "json", "café 🩸"] {
             std.sys.Env.Test.push_arg(arg)

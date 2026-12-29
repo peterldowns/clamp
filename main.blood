@@ -54,7 +54,7 @@ pub enum Command {
 }
 
 pub fn main() -> u8 needs { std.sys.Env, std.sys.Stdio, std.sys.Fs } {
-    let guides = cliapp.load_guides("guides") catch {
+    let guides = clamp.load_guides("guides") catch {
         err => {
             std.sys.Stdio.eprintln("error: ${err.path}: ${err.message}")
             return 2
@@ -63,74 +63,74 @@ pub fn main() -> u8 needs { std.sys.Env, std.sys.Stdio, std.sys.Fs } {
     run("", "README.md", move guides)
 }
 
-pub fn run(commit: str, docs_url: str, move guides: Vec<cliapp.GuideTopic> = []) -> u8 needs { std.sys.Env, std.sys.Stdio } {
-    let app = cliapp.App {
+pub fn run(commit: str, docs_url: str, move guides: Vec<clamp.GuideTopic> = []) -> u8 needs { std.sys.Env, std.sys.Stdio } {
+    let app = clamp.App {
         name: "textsize",
         version: "0.1.0",
         commit: commit.clone(),
         docs_url: docs_url.clone(),
         command_groups: [
-            cliapp.CommandGroup { title: "Measurements", commands: ["bytes", "words", "stats", "inspect"] },
-            cliapp.CommandGroup { title: "Resources", commands: ["guide", "completion"] },
+            clamp.CommandGroup { title: "Measurements", commands: ["bytes", "words", "stats", "inspect"] },
+            clamp.CommandGroup { title: "Resources", commands: ["guide", "completion"] },
         ],
         guides,
         help_on_empty: true,
         examples: [
-            cliapp.Example {
+            clamp.Example {
                 invocation: "textsize 'café 🩸'",
                 description: "Count the 6 Unicode code points.",
             },
-            cliapp.Example {
+            clamp.Example {
                 invocation: "textsize --bytes 'café 🩸'",
                 description: "Count the 10 UTF-8 bytes.",
             },
-            cliapp.Example {
+            clamp.Example {
                 invocation: "textsize completion zsh",
                 description: "Generate a completion script for Zsh.",
             },
-            cliapp.Example {
+            clamp.Example {
                 command: "guide",
                 invocation: "textsize guide measurements",
                 description: "See what bytes, code points, and words measure.",
             },
-            cliapp.Example {
+            clamp.Example {
                 command: "bytes",
                 invocation: "textsize bytes 'café 🩸'",
                 description: "Count the 10 UTF-8 bytes.",
             },
-            cliapp.Example {
+            clamp.Example {
                 command: "words",
                 invocation: "textsize words 'one  two three'",
                 description: "Count 3 words across runs of whitespace.",
             },
-            cliapp.Example {
+            clamp.Example {
                 command: "stats",
                 invocation: "textsize stats --format json 'café 🩸'",
                 description: "Print all three counts as JSON.",
             },
-            cliapp.Example {
+            clamp.Example {
                 command: "inspect",
                 invocation: "textsize inspect words 'one two three'",
                 description: "Count words in a string.",
             },
-            cliapp.Example {
+            clamp.Example {
                 command: "inspect",
                 invocation: "textsize inspect stats 'café 🩸'",
                 description: "See bytes, code points, and words in one report.",
             },
-            cliapp.Example {
+            clamp.Example {
                 command: "inspect words",
                 invocation: "textsize inspect words 'one  two three'",
                 description: "Count 3 words across runs of whitespace.",
             },
-            cliapp.Example {
+            clamp.Example {
                 command: "inspect stats",
                 invocation: "textsize inspect stats --format json 'café 🩸'",
                 description: "Print all three counts as JSON.",
             },
         ],
     }
-    cliapp.run<Command>(app, dispatch)
+    clamp.run<Command>(app, dispatch)
 }
 
 /// Find the project README relative to the demo executable.

@@ -1,4 +1,4 @@
-namespace cliapp
+namespace clamp
 
 /// Move selected commands under a heading on their parent's help page.
 pub struct CommandGroup {

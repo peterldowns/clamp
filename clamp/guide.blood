@@ -1,4 +1,4 @@
-namespace cliapp
+namespace clamp
 
 /// An offline guide card. Use unique topic names and reserve "list" for the index.
 @derive(std.Json)

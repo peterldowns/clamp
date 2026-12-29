@@ -1,5 +1,5 @@
 Package {
-    name: "cliapp"
+    name: "clamp"
     version: "0.1.0"
     caps: [.Env, .Stdio]
     deps: [Dep { name: "md", source: .Blood }, Dep { name: "yaml", source: .Blood }]

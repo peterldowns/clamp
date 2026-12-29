@@ -1,4 +1,4 @@
-namespace cliapp
+namespace clamp
 
 /// A runnable example for the root or a space-separated subcommand path.
 pub struct Example {

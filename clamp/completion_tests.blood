@@ -1,4 +1,4 @@
-namespace cliapp
+namespace clamp
 
 priv struct ShellRules {
     bootstrap: str,
@@ -27,7 +27,7 @@ priv fn check_shell(shell: str, options: Vec<str>, probe: str)
         std.r#test.skip("POSIX sh is not available on PATH")
         return
     }
-    let dir = std.r#test.TempDir.with_prefix("cliapp-completion")?
+    let dir = std.r#test.TempDir.with_prefix("clamp-completion")?
     defer std.r#test.TempDir.close_quiet(move dir)
     let cwd = dir.path()
     let rules = shell_rules(shell)?
@@ -76,7 +76,7 @@ priv const BASH_PROBE: str = r#"source ./bootstrap
 probe() {
     COMP_WORDS=("$@")
     COMP_CWORD=$(( $# - 1 ))
-    __cliapp_sh
+    __clamp_sh
 }
 probe sh group -
 [[ "${COMPREPLY[*]}" == "-h --help" ]] || exit 1

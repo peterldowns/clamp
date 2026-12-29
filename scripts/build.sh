@@ -22,7 +22,7 @@ done
 namespace textsize.release
 
 pub fn main() -> u8 needs { std.sys.Env, std.sys.Stdio, std.sys.Process } fails { std.json.Bad } {
-    let guides = std.json.decode<Vec<cliapp.GuideTopic>>(GUIDE_DATA)?
+    let guides = std.json.decode<Vec<clamp.GuideTopic>>(GUIDE_DATA)?
     textsize.run("$commit", textsize.installed_docs_url(), move guides)
 }
 EOF

@@ -2,5 +2,5 @@ Package {
     name: "textsize"
     version: "0.1.0"
     entry: "textsize.main"
-    deps: [Dep { name: "cliapp", source: .Path { path: "cliapp" }, caps: [.Env, .Stdio] }]
+    deps: [Dep { name: "clamp", source: .Path { path: "clamp" }, caps: [.Env, .Stdio] }]
 }

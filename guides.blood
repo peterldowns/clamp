@@ -2,7 +2,7 @@ namespace textsize.guide_data
 
 /// Emit the validated guide bundle for scripts/build.sh.
 pub fn main() -> u8 needs { std.sys.Fs, std.sys.Stdio } fails { std.sys.IoError } {
-    let guides = cliapp.load_guides("guides") catch {
+    let guides = clamp.load_guides("guides") catch {
         err => {
             std.sys.Stdio.eprintln("error: ${err.path}: ${err.message}")
             return 2
