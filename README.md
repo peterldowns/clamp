@@ -90,6 +90,9 @@ For more information, try '--help'.
 - **One definition.** A type with `@derive(cli.Command)` supplies the parser,
   the help text, and the completion candidates.
   [Commands and arguments](docs/commands.md)
+- **Options for the whole program.** Declare `--log-format` once and it works
+  with every command. Your code gets the parsed value before any command runs,
+  in time to [set up a logger](docs/commands.md#set-up-services-from-the-options).
 - **Completion that follows the binary.** The Bash, Zsh, and Fish scripts ask
   the installed program for its rules each time you press Tab. Add a command,
   rebuild, and the script you already installed offers it.
@@ -111,17 +114,16 @@ examples, colored help, and commit metadata.
 
 ## Install
 
-You need Blood 0.0.26 and Clang 16 or newer. In a Blood project, run this with
-a tag or full commit SHA in place of `REF`:
+You need Blood 0.0.26 and Clang 16 or newer. In a Blood project, run:
 
 ```sh
-blood pkg add github:peterldowns/clamp@REF --path clamp --caps Env,Fs,Stdio
+blood pkg add github:peterldowns/clamp@v0.1.0 --path clamp --caps Env,Fs,Stdio
 ```
 
-With a tag, this adds the following dependency to `package.blood`:
+This adds the following dependency to `package.blood`:
 
 ```blood
-Dep { name: "clamp", source: .Git { url: "https://github.com/peterldowns/clamp.git", tag: "REF", path: "clamp" }, caps: [.Env, .Fs, .Stdio] }
+Dep { name: "clamp", source: .Git { url: "https://github.com/peterldowns/clamp.git", tag: "v0.1.0", path: "clamp" }, caps: [.Env, .Fs, .Stdio] }
 ```
 
 clamp uses `.Env` and `.Stdio` to read arguments and print. It needs `.Fs` for
@@ -192,14 +194,14 @@ Time from spawn to exit for `stats --format json`, on an Apple M4:
 
 | Library | Median | Binary |
 | --- | ---: | ---: |
-| argh | 1.36 ms | 0.45 MB |
-| usage-rs | 1.38 ms | 0.72 MB |
-| clap | 1.44 ms | 1.10 MB |
-| **clamp** | **1.48 ms** | **1.18 MB** |
-| cobra | 2.24 ms | 4.89 MB |
-| kong | 2.49 ms | 6.10 MB |
-| argparse | 21.69 ms | Python |
-| click | 22.56 ms | Python |
+| argh | 1.27 ms | 0.45 MB |
+| usage-rs | 1.28 ms | 0.72 MB |
+| clap | 1.34 ms | 1.10 MB |
+| **clamp** | **1.41 ms** | **1.20 MB** |
+| cobra | 2.15 ms | 4.89 MB |
+| kong | 2.39 ms | 6.10 MB |
+| argparse | 21.14 ms | Python |
+| click | 22.02 ms | Python |
 
 clamp starts about 0.1 ms behind the three Rust libraries, 1.5 times as fast as
 the Go ones and 15 times as fast as the Python ones. Each figure is the middle of
@@ -216,6 +218,10 @@ three runs of 300 rounds, with every program built with stock release settings.
 - [demo/](demo/main.blood): a short program in one file
 - [examples/textsize/](examples/textsize/README.md): a complete application
 - [Teaser video](demo/video/)
+
+## License
+
+[MIT](LICENSE)
 
 [cobra]: https://pkg.go.dev/github.com/spf13/cobra
 [kong]: https://github.com/alecthomas/kong
