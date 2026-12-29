@@ -22,6 +22,7 @@ textsize --bytes 'café 🩸'            # 10
 textsize words 'one  two three'       # 3
 textsize stats 'café 🩸'              # all three counts as text
 textsize inspect stats --format json 'café 🩸'
+textsize --log-level info --log-format json stats 'café 🩸'
 textsize help inspect stats
 textsize guide measurements
 textsize --version
@@ -35,8 +36,11 @@ built executable with [scripts/test-cli.sh](scripts/test-cli.sh).
 - [main.blood](main.blood) defines the commands and the `clamp.App`. `bytes`
   and `words` share one argument struct. `stats` adds `--format`, a typed enum.
   `inspect` nests another command enum and reuses the same structs.
+- `Invocation` holds `--log-level` and `--log-format`, which work with every
+  command. `run` uses them to set up one logger before it calls `dispatch`.
 - [measure.blood](measure.blood) has the counting functions. They take plain
-  values, so tests and other callers don't go through CLI flags.
+  values and declare `needs { std.Log }`, so the caller decides where log lines
+  go. Tests use the silent `std.Log.Null`.
 - [guides/](guides/) holds the guide cards, listed in
   [topics.yaml](guides/topics.yaml).
 - [scripts/build.sh](scripts/build.sh) embeds the cards and the current Git

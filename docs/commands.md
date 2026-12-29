@@ -71,6 +71,61 @@ To run something when no subcommand is named, mark one variant with
 `@cli.Command(root: true)`. The [textsize example](../examples/textsize/main.blood)
 does this.
 
+## Options for every command
+
+Put options that belong to the whole program in a struct with the command enum
+as its last field, and pass that struct to `clamp.run`:
+
+```blood
+/// Deploy and inspect services.
+@derive(cli.Command)
+pub struct Invocation {
+    /// Lowest level to log.
+    @cli.Command(section: "Logging", default: "warn")
+    log_level: LogLevel,
+    /// Format of each log line.
+    @cli.Command(section: "Logging", default: "text")
+    log_format: LogFormat,
+    command: Command,
+}
+
+@derive(Copy, cli.Value)
+pub enum LogLevel { Debug, Info, Warn, Error }
+
+@derive(Copy, cli.Value)
+pub enum LogFormat { Text, Json }
+```
+
+They work before or after the command name, including clamp's own `help`,
+`completion`, and `guide`. Root help lists them under their section, and each
+command's help lists them under `Global Options`.
+
+## Set up services from the options
+
+The function you give `clamp.run` gets the parsed options before any command
+runs. That is the place to choose a logger, or any other service:
+
+```blood
+clamp.run<Invocation>(app(), |invocation| {
+    provide { std.Log.Null, log.Stderr(log_config(invocation)) } { dispatch(invocation.command) }
+})
+```
+
+`log_config` turns the two options into a `log.Stderr.Config`. Code below this
+point declares `needs { std.Log }`, calls `std.Log.info(...)`, and never sees the
+options:
+
+```console
+$ textsize --log-level info --log-format json bytes hi
+{"ts":"2026-12-29T19:49:22.270133Z","level":"info","kind":"event","msg":"measured text","fields":{"bytes":2}}
+2
+```
+
+Log lines go to standard error, so the result on standard output stays clean.
+`log` is a Blood package: add `Dep { name: "log", source: .Blood, caps: [.Clock,
+.Env, .Fs, .Stdio] }` to `package.blood`. The
+[textsize example](../examples/textsize/main.blood) has the whole program.
+
 ## Attributes
 
 These are the common ones for the fields of an argument struct.
@@ -149,14 +204,16 @@ Usage: ship <COMMAND>
 For more information, try '--help'.
 ```
 
-A misspelled value or guide topic gets the list of valid ones instead. A name
-after `help` gets neither.
+The tip covers `guide` and `completion` too. A misspelled value or guide topic
+gets the list of valid ones instead. A name after `help` gets neither.
 A program with a `root: true` command that takes a positional argument reads a
 misspelled subcommand as that argument, so it gets no tip either.
 
 ## Reserved words
 
-clamp handles `help`, `completion`, and `__complete` when they come first on the
-command line. It handles `guide` too when the app has guides. To pass one of
-these words as an argument, put `--` before it, as in `textsize -- help`. Don't
-use them as names for your own top-level commands.
+clamp handles `help` and `completion`, and `guide` when the app has guides. They
+work like your own top-level commands, so [options for every
+command](#options-for-every-command) can come before them. In a program with no subcommands, clamp handles them only
+as the first word. `__complete` is always reserved as the first word. To pass one of these words as an argument, put `--`
+before it, as in `textsize -- help`. Don't use them as names for your own
+top-level commands.

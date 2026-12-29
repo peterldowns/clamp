@@ -31,6 +31,12 @@ To run the program more than once in a test, call `std.sys.Env.Test.clear_args()
 and `std.sys.Stdio.Capture.clear_stdout()` in between. To check colored output,
 call `std.sys.Stdio.Capture.set_tty(true)`.
 
+If `run` logs, [as in the textsize
+example](commands.md#set-up-services-from-the-options), add `std.sys.Clock.Fixed`
+to the `provide` list and read the log lines with
+`std.sys.Stdio.Capture.stderr_text()`. A function that only needs a logger can
+run under `provide { std.Log.Null }`.
+
 ## Check command names
 
 `App.examples` and `App.command_groups` name commands as text, so the compiler
