@@ -1,3 +1,7 @@
+[env]
+_.path = ['./bin']
+REPO_ROOT = "{{config_root}}"
+
 [tasks.build]
 description = "Build the textsize executable"
 run = "sh scripts/build.sh"
