@@ -1,0 +1,36 @@
+namespace clamp
+
+@derive(cli.Command)
+priv struct HintArgs {
+    /// Manifest to read.
+    @cli.Command(short: "m", section: "Input", complete: "files", value_name: "FILE")
+    manifest: Option<str>,
+    /// Output directory.
+    @cli.Command(section: "Output", complete: "dirs")
+    out: Option<str>,
+    /// Seconds to wait.
+    @cli.Command(section: "Output", short_help: false, default: "30")
+    timeout: u32,
+    /// Release channel.
+    @cli.Command(complete: "beta stable")
+    channel: Option<str>,
+    /// Free text.
+    @cli.Command(complete: "none")
+    note: Option<str>,
+    /// Internal switch.
+    @cli.Command(hidden: true)
+    chaos: bool,
+}
+
+/// Commands for checking help.
+@derive(cli.Command)
+priv enum HintCommand {
+    /// Copy a build.
+    @cli.Command(alias: "cp")
+    Copy(HintArgs),
+    @cli.Command(help: "Move a build.\n\nThe old one is removed.")
+    Move(HintArgs),
+    /// Repair the store.
+    @cli.Command(hidden: true)
+    Repair(HintArgs),
+}

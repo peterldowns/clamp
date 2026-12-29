@@ -4,6 +4,7 @@ priv struct ShellRules {
     bootstrap: str,
     before: str,
     after: str,
+    hints: str,
 }
 
 priv fn shell_rules(shell: str) -> ShellRules fails { std.Malformed, std.sys.IoError } {
@@ -12,7 +13,8 @@ priv fn shell_rules(shell: str) -> ShellRules fails { std.Malformed, std.sys.IoE
         let bootstrap = invoke<FixtureCommand>(app, ["completion", shell.clone()], fixture_dispatch)?
         let before = invoke<FixtureCommand>(app, ["__complete", shell.clone()], fixture_dispatch)?
         let after = invoke<ChangedFixture>(app, ["__complete", shell.clone()], |_| { 99 })?
-        ShellRules { bootstrap: bootstrap.out, before: before.out, after: after.out }
+        let hints = invoke<HintCommand>(app, ["__complete", shell.clone()], |_| { 99 })?
+        ShellRules { bootstrap: bootstrap.out, before: before.out, after: after.out, hints: hints.out }
     }
 }
 
@@ -34,6 +36,7 @@ priv fn check_shell(shell: str, options: Vec<str>, probe: str)
     std.sys.write_text(dir.join("bootstrap")?, rules.bootstrap)?
     std.sys.write_text(dir.join("before.rules")?, rules.before)?
     std.sys.write_text(dir.join("after.rules")?, rules.after)?
+    std.sys.write_text(dir.join("hints.rules")?, rules.hints)?
     // The shim invokes 'sh __complete SHELL'. sh reads this file from the
     // temporary cwd, so the tests need no built fixture binary or chmod.
     std.sys.write_text(dir.join("__complete")?, MOCK_PROVIDER)?
@@ -54,6 +57,12 @@ test "Bash offers both flag spellings and refreshes an already loaded completion
     }
 }
 
+test "Bash keeps the shell options that complete hints ask for" {
+    provide { std.sys.SystemEnv, std.sys.SystemFs, std.sys.SystemProcess } {
+        check_shell("bash", ["--noprofile", "--norc"], BASH_HINT_PROBE)?
+    }
+}
+
 test "Zsh keeps option matches after a failed lookup and exposes both spellings in the menu" {
     provide { std.sys.SystemEnv, std.sys.SystemFs, std.sys.SystemProcess } {
         check_shell("zsh", ["-f"], ZSH_PROBE)?
@@ -68,6 +77,8 @@ test "Fish offers both flag spellings and refreshes an already loaded completion
 
 priv const MOCK_PROVIDER: str = r#"if [ -e upgraded ]; then
     exec cat after.rules
+elif [ -e hinted ]; then
+    exec cat hints.rules
 fi
 exec cat before.rules
 "#
@@ -91,6 +102,35 @@ probe sh fr
 : > upgraded
 probe sh fr
 [[ "${COMPREPLY[*]}" == fresh ]] || exit 1
+"#
+
+// compopt works only during a real Tab, so record the calls. A subshell would lose them.
+priv const BASH_HINT_PROBE: str = r#"(( BASH_VERSINFO[0] >= 4 )) || exit 0
+source ./bootstrap
+builtin() {
+    if [[ "$1" == compopt ]]; then opts+=" ${*:2}"; else command builtin "$@"; fi
+}
+probe() {
+    opts=
+    COMP_WORDS=("$@")
+    COMP_CWORD=$(( $# - 1 ))
+    __clamp_sh
+}
+registered=$(complete -p sh)
+mkdir "space dir"
+probe sh group
+[[ "$opts" == "" ]] || exit 1
+: > hinted
+probe sh copy --out sp
+[[ "${COMPREPLY[*]}" == "space dir" && "$opts" == *"-o filenames"* ]] || exit 1
+probe sh copy --manifest boot
+[[ "${COMPREPLY[*]}" == bootstrap && "$opts" == *"-o filenames"* ]] || exit 1
+probe sh copy --channel s
+[[ "${COMPREPLY[*]}" == stable ]] || exit 1
+probe sh copy --note boot
+[[ "${#COMPREPLY[@]}" == 0 && "$opts" == *"+o default"* ]] || exit 1
+[[ "$(complete -p sh)" == "$registered" ]] || exit 1
+[[ "$(type -t complete)" == builtin ]] || exit 1
 "#
 
 // Mimic the native _arguments hook and fzf-tab's completion state. Running

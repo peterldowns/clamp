@@ -63,7 +63,24 @@ still runs, so keep that short and don't print from it.
 - File names, directory names, or a fixed list of words, with the `complete`
   [attribute](commands.md#attributes)
 
-Other text values fall back to the shell's own file completion.
+| `complete` | Tab offers |
+| --- | --- |
+| Not set | The values of a `cli.Value` enum, or file names for other types |
+| `"files"` | File names |
+| `"dirs"` | Directory names |
+| `"none"` | Nothing. Use it for free text, such as a message. |
+| `"beta stable"` | Those words |
+
+`std.cli` writes the rules for each shell, and they differ in a few places:
+
+- In Bash, using `"none"` anywhere in a program also stops file names for
+  positional arguments that don't set `complete`. Set `"files"` on the ones that
+  take a file.
+- In Zsh, the first word after a program that has commands completes only
+  commands and options. `completion` and `guide` count, so this includes a
+  program with no commands of its own.
+- Bash 3.2, which macOS installs as `/bin/bash`, applies `"none"` and quotes file
+  names from the second Tab in each shell session.
 
 You can't supply a function that computes candidates, such as a list of records
 from a database. PowerShell and other shells aren't supported.

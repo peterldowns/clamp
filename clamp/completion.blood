@@ -115,24 +115,26 @@ priv fn completion_shell(word: std.bytes.Bytes) -> Option<cli.Shell> {
     })
 }
 
-// Keep the native Bash function and its registrations inside a subshell so each Tab
-// goes through this wrapper. NUL separators preserve spaces in completed values.
+// std.cli's rules pick their own shell options: compopt turns on file name quoting or turns off
+// the file fallback, and the closing `complete` call asks for that fallback only when no argument
+// uses `complete: "none"`. So the rules run in this shell, and a stand-in for `complete` reads the
+// options without replacing the wrapper. Bash 3.2 has no compopt, so there the options are set for
+// the next Tab.
 priv const BASH_COMPLETION: str = r#"# Dynamic Bash completion for @NAME@
 @INSTALL@
 __clamp_@IDENT@() {
-    local candidate
+    local rules fallback=0
     COMPREPLY=()
-    while IFS= read -r -d '' candidate; do
-        COMPREPLY+=("$candidate")
-    done < <(
-        local rules
-        rules=$(command "${COMP_WORDS[0]}" __complete bash 2>/dev/null) || exit
-        eval "$rules" || exit
-        _@IDENT@_complete
-        for candidate in "${COMPREPLY[@]}"; do
-            printf '%s\0' "$candidate"
-        done
-    )
+    rules=$(command "${COMP_WORDS[0]}" __complete bash 2>/dev/null) || return 0
+    complete() {
+        [[ "$1 $2" == "-o default" ]] && fallback=1
+        (( BASH_VERSINFO[0] >= 4 )) || builtin complete "${@:1:$#-2}" __clamp_@IDENT@ "${@:$#}"
+        return 0
+    }
+    eval "$rules"
+    unset -f complete
+    (( fallback || BASH_VERSINFO[0] < 4 )) || builtin compopt +o default 2>/dev/null
+    _@IDENT@_complete
 }
 complete -o default -F __clamp_@IDENT@ '@NAME@'
 "#
