@@ -112,6 +112,13 @@ space-separated path to attach an example to that page. The demo uses
 `"inspect"` for group help and `"inspect stats"` for a child. Omit
 `command` for root help.
 
+Set `App.command_groups` to give a help page named sections. Each
+`cliapp.CommandGroup { title, commands }` lists root commands by name or
+alias. Set `parent` to a space-separated path to group a subcommand's own
+children. Sections follow the configured order and commands keep their
+declaration order within each section. The first matching section wins, and
+ungrouped commands appear under `Commands`.
+
 Keep the operation in application code. [The measurement function](measure.blood)
 takes plain values, so a test or another interface can call it without parsing
 CLI flags. A future action layer can own typed inputs, outputs, and permission

@@ -1,0 +1,72 @@
+namespace cliapp
+
+/// Move selected commands under a heading on their parent's help page.
+pub struct CommandGroup {
+    title: str,
+    commands: Vec<str>,
+    /// Space-separated parent path. The empty path selects the root.
+    parent: str = "",
+}
+
+priv struct CommandSection {
+    title: str,
+    rows: str = "",
+}
+
+/// Reuse std.cli's rendered rows so aliases, wrapping, and help tiers still
+/// come from the command spec. Replace only the section after its usage block.
+priv fn grouped_help(app: App, spec: cli.Spec, usage: str, text: str) -> Option<str> {
+    if app.command_groups.is_empty() { return .None }
+
+    let sections: Vec<CommandSection> = [CommandSection { title: "Commands" }]
+    let section_by_command: Map<str, u64> = Map.new()
+    for group in app.command_groups {
+        if group.title.trim().is_empty() { continue }
+        let .Some(parent) = find_command(spec, group.parent) else { continue }
+        if cli.usage(spec, parent) != usage { continue }
+        let index = sections.len()
+        for name in group.commands {
+            let .Some(command) = spec.find_child(parent, name) else { continue }
+            let canonical = spec.command_name(command)
+            if !section_by_command.contains(canonical) {
+                section_by_command.insert(canonical.to_owned(), index)
+            }
+        }
+        sections.push(CommandSection { title: group.title.clone() })
+    }
+    if section_by_command.len() == 0 { return .None }
+
+    let marker = "$usage\n\nCommands:\n"
+    let start = text.find(marker) catch { std.NotFound { .. } => return .None }
+    let title_at = start + usage.len() + 2
+    let rows_at = start + marker.len()
+    let end = std.text.find_from(text, "\n\n", rows_at) catch { std.NotFound { .. } => text.len() }
+    let section = 0u64
+    for line in text[rows_at..end].lines() {
+        if line.starts_with("  ") && !line.starts_with("   ") {
+            // std.cli prints the canonical name before its first space or alias comma.
+            let bytes: [u8] = line
+            let space = std.bytes.find_byte(bytes, 2, bytes.len, ' ')
+            let name_end = std.bytes.find_byte(bytes, 2, space, ',')
+            section = section_by_command.get_cloned(line[2..name_end]) ?? 0u64
+        }
+        sections[section].rows.push("$line\n")
+    }
+
+    let out = text[..title_at].clone()
+    let grouped = false
+    for named in sections[1..] {
+        if !named.rows.is_empty() {
+            out.push("${named.title}:\n${named.rows}\n")
+            grouped = true
+        }
+    }
+    if !grouped { return .None }
+    if !sections[0].rows.is_empty() {
+        out.push("Commands:\n${sections[0].rows}\n")
+    }
+    // Each section ends with a blank separator. The second newline of the
+    // original boundary already supplied that separator.
+    if end < text.len() { out.push(text[end + 2..]) }
+    .Some(out)
+}

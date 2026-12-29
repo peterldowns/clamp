@@ -178,6 +178,35 @@ test "nested help and aliases select examples by exact command path" {
     }
 }
 
+test "command groups organize help without changing command paths or completion" {
+    provide { std.sys.Env.Test, std.sys.Stdio.Capture } {
+        let app = fixture_app()
+        app.command_groups = [
+            CommandGroup { title: "Workflow", commands: ["grp"] },
+            CommandGroup { title: "Unused", commands: ["group", "missing"] },
+            CommandGroup { title: "Viewing", parent: "grp", commands: ["show"] },
+        ]
+        let root = invoke<FixtureCommand>(app, ["help"], fixture_dispatch)?
+        assert root.out.contains("Workflow:\n  group, grp")
+        assert root.out.contains("Commands:\n  completion")
+        assert !root.out.contains("Unused:")
+        assert !root.out.contains("Viewing:")
+        assert root.out == invoke<FixtureCommand>(app, ["--help"], fixture_dispatch)?.out
+        assert root.out == invoke<FixtureCommand>(app, [], fixture_dispatch)?.out
+        assert fixture(["--help"])?.out.contains("Commands:\n  group, grp")
+
+        let group = invoke<FixtureCommand>(app, ["help", "grp"], fixture_dispatch)?
+        assert group.out.contains("Viewing:\n  show")
+        assert group.out.contains("Options:\n")
+        assert group.out.contains("Examples:\n  fixture group --help")
+        assert !group.out.contains("Workflow:")
+        assert group.out == invoke<FixtureCommand>(app, ["group", "--help"], fixture_dispatch)?.out
+        assert invoke<FixtureCommand>(app, ["grp", "show", "value"], fixture_dispatch)?.out == "text: value\n"
+        assert invoke<FixtureCommand>(app, ["__complete", "zsh"], fixture_dispatch)?.out ==
+            fixture(["__complete", "zsh"])?.out
+    }
+}
+
 test "version is plain output with a commit and preserves existing build metadata" {
     provide { std.sys.Env.Test, std.sys.Stdio.Capture } {
         std.sys.Stdio.Capture.set_tty(true)

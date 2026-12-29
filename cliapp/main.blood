@@ -14,6 +14,7 @@ pub struct App {
     commit: str = "",
     docs_url: str = "",
     examples: Vec<Example> = [],
+    command_groups: Vec<CommandGroup> = [],
     /// Enable the guide command with these cards. The overview card is shown by default.
     guides: Vec<GuideTopic> = [],
     help_on_empty: bool = false,
@@ -121,7 +122,11 @@ priv fn report<T: cli.Command>(app: App, usage: cli.Usage) -> u8 needs { std.sys
 
 priv fn print_help(app: App, spec: cli.Spec, usage: str, text: str) -> u8 needs { std.sys.Env, std.sys.Stdio } {
     let out = help_header(app)
-    out.push(text)
+    if grouped_help(app, spec, usage, text) is .Some(grouped) {
+        out.push(grouped)
+    } else {
+        out.push(text)
+    }
     let started = false
     for example in app.examples {
         let .Some(command) = find_command(spec, example.command) else { continue }

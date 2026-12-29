@@ -63,6 +63,10 @@ pub fn run(commit: str, docs_url: str) -> u8 needs { std.sys.Env, std.sys.Stdio 
         version: "0.1.0",
         commit: commit.clone(),
         docs_url: docs_url.clone(),
+        command_groups: [
+            cliapp.CommandGroup { title: "Measurements", commands: ["bytes", "words", "stats", "inspect"] },
+            cliapp.CommandGroup { title: "Resources", commands: ["guide", "completion"] },
+        ],
         guides: textsize_guides(),
         help_on_empty: true,
         examples: [
