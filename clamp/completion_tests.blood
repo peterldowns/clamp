@@ -63,6 +63,18 @@ test "Bash keeps the shell options that complete hints ask for" {
     }
 }
 
+test "Bash reads computed values as text and offers no files in their place" {
+    provide { std.sys.SystemEnv, std.sys.SystemFs, std.sys.SystemProcess } {
+        check_shell("bash", ["--noprofile", "--norc"], BASH_VALUE_PROBE)?
+    }
+}
+
+test "Zsh passes computed values to compadd as text" {
+    provide { std.sys.SystemEnv, std.sys.SystemFs, std.sys.SystemProcess } {
+        check_shell("zsh", ["-f"], ZSH_VALUE_PROBE)?
+    }
+}
+
 test "Zsh keeps option matches after a failed lookup and exposes both spellings in the menu" {
     provide { std.sys.SystemEnv, std.sys.SystemFs, std.sys.SystemProcess } {
         check_shell("zsh", ["-f"], ZSH_PROBE)?
@@ -75,7 +87,10 @@ test "Fish offers both flag spellings and refreshes an already loaded completion
     }
 }
 
-priv const MOCK_PROVIDER: str = r#"if [ -e upgraded ]; then
+priv const MOCK_PROVIDER: str = r#"printf '<%s>' "$@" > request
+if [ -e values ]; then
+    exec cat values
+elif [ -e upgraded ]; then
     exec cat after.rules
 elif [ -e hinted ]; then
     exec cat hints.rules
@@ -131,6 +146,59 @@ probe sh copy --note boot
 [[ "${#COMPREPLY[@]}" == 0 && "$opts" == *"+o default"* ]] || exit 1
 [[ "$(complete -p sh)" == "$registered" ]] || exit 1
 [[ "$(type -t complete)" == builtin ]] || exit 1
+"#
+
+// Bash gets values that clamp has quoted. The script must insert them as they are.
+priv const BASH_VALUE_PROBE: str = r#"source ./bootstrap
+builtin() {
+    if [[ "$1" == compopt ]]; then opts+=" ${*:2}"; else command builtin "$@"; fi
+}
+probe() {
+    opts=
+    COMP_LINE="$1 after the cursor" COMP_POINT=${#1}
+    COMP_WORDS=(sh "")
+    COMP_CWORD=1
+    __clamp_sh
+}
+COMP_WORDBREAKS=' ='
+printf '%s\n' '# clamp values 0' '$(touch\ ran)' '\`touch\ ran\`' '# clamp values 0' > values
+probe 'sh "é' || exit 1
+[[ "${#COMPREPLY[@]}" == 3 && "${COMPREPLY[0]}" == '$(touch\ ran)' && "${COMPREPLY[1]}" == '\`touch\ ran\`' ]] || exit 1
+[[ "$(< request)" == '<bash><sh "é>< =><quoted>' ]] || exit 1
+[[ ! -e ran ]] || exit 1
+printf '%s\n' '# clamp values 0' > values
+probe 'sh '
+[[ "${#COMPREPLY[@]}" == 0 ]] || exit 1
+if (( BASH_VERSINFO[0] >= 4 )); then
+    [[ "$opts" == *"+o default"* ]] || exit 1
+else
+    [[ "$(complete -p sh)" != *"-o default"* ]] || exit 1
+fi
+"#
+
+priv const ZSH_VALUE_PROBE: str = r#"compset() { skipped=$2 }
+_wanted() { shift 3; "$@" }
+compadd() {
+    while [[ $1 != -a ]]; do [[ $1 == -d ]] && shown=("${(@P)2}"); shift; done
+    added=("${(@P)2}")
+}
+probe() {
+    local -a words=(sh 'a b' "it's" after)
+    local CURRENT=3 QIPREFIX='"' IPREFIX= PREFIX=it SUFFIX=\'s
+    skipped= added=() shown=()
+    source ./bootstrap
+}
+printf '%s\n' '# clamp values 5' '$(touch ran)' $'a:b\tan `id`' > values
+probe
+[[ $skipped == 5 && $#added == 2 && $added[1] == '$(touch ran)' && $added[2] == a:b ]] || exit 1
+[[ $shown[1] == '$(touch ran)' && $shown[2] == 'a:b           -- an `id`' ]] || exit 1
+[[ "$(< request)" == '<zsh><sh a b "it>' ]] || exit 1
+printf '%s\n' '# clamp values 0' 'a b' > values
+probe
+[[ $#added == 1 && $added[1] == 'a b' && $#shown == 0 ]] || exit 1
+printf '%s\n' '# clamp values 0' > values
+probe
+[[ $#added == 0 && ! -e ran ]] || exit 1
 "#
 
 // Mimic the native _arguments hook and fzf-tab's completion state. Running

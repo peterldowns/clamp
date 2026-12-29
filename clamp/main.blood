@@ -59,7 +59,8 @@ pub fn run<T: cli.Command>(app: App, dispatch: |T| -> u8 fails E) -> u8 needs { 
         return help_path(app, listed, names)
     }
     if !args.is_empty() && std.bytes.eq(args[0].view_of(), b"__complete") {
-        if args.len() == 2 && completion_shell(args[1]) is .Some(shell) {
+        // Words after the shell are the command line, which only `run_with_completion` reads.
+        if args.len() >= 2 && completion_shell(args[1]) is .Some(shell) {
             return write_output(live_completion(presentation_spec<T>(app, move spec), shell))
         }
         return 2

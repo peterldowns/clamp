@@ -1,0 +1,148 @@
+namespace clamp
+
+@derive(Copy)
+priv enum Quote { Unquoted, Single, Double }
+
+/// The words of an unfinished shell command line, with quotes and backslashes removed.
+priv struct TypedWords {
+    /// The words before the one under the cursor. The first is the program.
+    before: Vec<str>,
+    /// The word under the cursor, up to the cursor. Empty after a space.
+    current: str,
+    /// Bytes at the start of `current` that Bash leaves alone when it inserts a completion.
+    kept: u64,
+    /// The quote still open at the cursor.
+    quote: Quote,
+}
+
+/// Split a command line that ends at the cursor. Nothing in it runs: `~` and `$NAME` are replaced
+/// from the environment, and anything else the shell would expand stays as typed. `breaks` holds
+/// the characters where Bash starts a new word to complete, and is empty for the other shells.
+priv fn split_typed(line: str, breaks: str, shell: cli.Shell) -> TypedWords needs { std.sys.Env } {
+    let words: Vec<str> = []
+    let word = std.bytes.Bytes.new()
+    let bytes: [u8] = line
+    let break_bytes: [u8] = breaks
+    let started = false
+    let kept: u64 = 0
+    // `kept` from before the open quote. Bash replaces a word whole once its quotes are closed.
+    let outside: u64 = 0
+    let quote = Quote.Unquoted
+    let i: u64 = 0
+    while i < bytes.len {
+        let byte = bytes[i]
+        let next: u8 = if i + 1 < bytes.len { bytes[i + 1] } else { 0 }
+        i += 1
+        if quote is .Single {
+            if byte == '\'' {
+                quote = .Unquoted
+                kept = outside
+            } else if shell is .Fish && byte == '\\' && (next == '\'' || next == '\\') {
+                word.push_byte(next)
+                i += 1
+            } else {
+                word.push_byte(byte)
+            }
+            continue
+        }
+        if byte == '$' {
+            let name = variable_end(bytes, i)
+            if name.end > i && std.sys.Env.var(line[name.from..name.to].clone()) is .Some(value) {
+                word.push_str(value)
+                started = true
+                i = name.end
+                continue
+            }
+        }
+        if quote is .Double {
+            if byte == '"' {
+                quote = .Unquoted
+                kept = outside
+            } else if byte == '\\' && (next == '$' || next == '`' || next == '"' || next == '\\') {
+                word.push_byte(next)
+                i += 1
+            } else {
+                word.push_byte(byte)
+            }
+            continue
+        }
+        if byte == ' ' || byte == '\t' || byte == '\n' {
+            if started { words.push(word.to_str() ?? "") }
+            word.clear()
+            started = false
+            kept = 0
+            continue
+        }
+        if byte == '~' && !started && (next == '/' || next == ' ' || next == 0) && std.sys.Env.var("HOME") is .Some(home) {
+            word.push_str(home)
+            started = true
+            continue
+        }
+        started = true
+        if byte == '\\' {
+            if next != 0 && next != '\n' { word.push_byte(next) }
+            i += 1
+            continue
+        }
+        if byte == '\'' || byte == '"' {
+            quote = if byte == '"' { Quote.Double } else { Quote.Single }
+            outside = kept
+            if has_byte(break_bytes, byte) { kept = word.len() }
+            continue
+        }
+        word.push_byte(byte)
+        if has_byte(break_bytes, byte) { kept = word.len() }
+    }
+    TypedWords { before: words, current: word.to_str() ?? "", kept, quote }
+}
+
+@derive(Copy)
+priv struct VariableName { from: u64, to: u64, end: u64 }
+
+/// Find the name in `$NAME` or `${NAME}`, given the index after the `$`. `end` is `at` for neither.
+priv fn variable_end(bytes: [u8], at: u64) -> VariableName {
+    let braced = at < bytes.len && bytes[at] == '{'
+    let from = if braced { at + 1 } else { at }
+    let to = from
+    while to < bytes.len && (std.text.is_ascii_alpha(bytes[to]) || bytes[to] == '_' ||
+        (to > from && bytes[to] >= '0' && bytes[to] <= '9')) {
+        to += 1
+    }
+    let closed = !braced || (to < bytes.len && bytes[to] == '}')
+    if to == from || !closed { return VariableName { from: at, to: at, end: at } }
+    VariableName { from, to, end: if braced { to + 1 } else { to } }
+}
+
+priv fn has_byte(bytes: [u8], wanted: u8) -> bool {
+    for byte in bytes {
+        if byte == wanted { return true }
+    }
+    false
+}
+
+/// Write `text` so that Bash reads it back as the same text and runs none of it, given the quote
+/// that is already open. Bash closes that quote itself.
+priv fn bash_quoted(text: str, quote: Quote) -> str {
+    let out = std.bytes.Bytes.new()
+    let bytes: [u8] = text
+    for i in 0..bytes.len {
+        let byte = bytes[i]
+        match quote {
+            Quote.Single => if byte == '\'' { out.push_str("'\\''") } else { out.push_byte(byte) },
+            Quote.Double => if byte == '!' {
+                // A backslash before `!` stays in the text, so step out of the quotes.
+                out.push_str("\"\\!\"")
+            } else {
+                if byte == '$' || byte == '`' || byte == '"' || byte == '\\' { out.push_byte('\\') }
+                out.push_byte(byte)
+            },
+            Quote.Unquoted => {
+                let plain = std.text.is_ascii_alpha(byte) || (byte >= '0' && byte <= '9') || byte >= 128 ||
+                    has_byte("_-./,+@%:=", byte)
+                if !plain { out.push_byte('\\') }
+                out.push_byte(byte)
+            },
+        }
+    }
+    out.to_str() ?? ""
+}

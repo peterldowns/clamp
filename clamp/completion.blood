@@ -136,17 +136,41 @@ priv fn CompletionShell.to_cli(shell: CompletionShell) -> cli.Shell {
     }
 }
 
+// Each script sends the command line up to the cursor. An answer that starts with '# clamp values'
+// holds one candidate per line, which is read as text. Any other answer is a set of std.cli rules,
+// which the shell runs.
+
 // std.cli's rules pick their own shell options: compopt turns on file name quoting or turns off
 // the file fallback, and the closing `complete` call asks for that fallback only when no argument
 // uses `complete: "none"`. So the rules run in this shell, and a stand-in for `complete` reads the
 // options without replacing the wrapper. Bash 3.2 has no compopt, so there the options are set for
 // the next Tab.
+//
+// Values arrive quoted for the command line. `-o filenames` makes Bash quote them itself. Bash 3.2
+// may have that option left over from the rules, and then asks for the values unquoted.
 priv const BASH_COMPLETION: str = r#"# Dynamic Bash completion for @NAME@
 @INSTALL@
 __clamp_@IDENT@() {
-    local rules fallback=0
+    local rules value quoting=quoted fallback=0
     COMPREPLY=()
-    rules=$(command "${COMP_WORDS[0]}" __complete bash 2>/dev/null) || return 0
+    if (( BASH_VERSINFO[0] < 4 )) && [[ "$(builtin complete -p '@NAME@' 2>/dev/null)" == *'-o filenames'* ]]; then
+        quoting=raw
+    fi
+    rules=$(command "${COMP_WORDS[0]}" __complete bash "${COMP_LINE:0:COMP_POINT}" "$COMP_WORDBREAKS" "$quoting" 2>/dev/null) || return 0
+    if [[ "$rules" == '# clamp values '* ]]; then
+        {
+            IFS= read -r value
+            while IFS= read -r value; do COMPREPLY[${#COMPREPLY[@]}]=$value; done
+        } <<< "$rules"
+        if (( BASH_VERSINFO[0] >= 4 )); then
+            builtin compopt +o default 2>/dev/null
+        elif [[ "$quoting" == raw ]]; then
+            builtin complete -o filenames -F __clamp_@IDENT@ '@NAME@'
+        else
+            builtin complete -F __clamp_@IDENT@ '@NAME@'
+        fi
+        return 0
+    fi
     complete() {
         [[ "$1 $2" == "-o default" ]] && fallback=1
         (( BASH_VERSINFO[0] >= 4 )) || builtin complete "${@:1:$#-2}" __clamp_@IDENT@ "${@:$#}"
@@ -160,12 +184,38 @@ __clamp_@IDENT@() {
 complete -o default -F __clamp_@IDENT@ '@NAME@'
 "#
 
-// Zsh's native completion calls _arguments in the active completion function.
+// Zsh's native completion calls _arguments in the active completion function. Values go to compadd
+// in an array, so Zsh quotes what it inserts. _wanted adds the user's matching and format styles.
 priv const ZSH_COMPLETION: str = r#"#compdef @NAME@
 # Dynamic Zsh completion for @NAME@
 @INSTALL@
 local clamp_rules
-clamp_rules=$(command "$words[1]" __complete zsh 2>/dev/null) || { _files; return; }
+clamp_rules=$(command "$words[1]" __complete zsh "${(j: :)words[1,CURRENT-1]} $QIPREFIX$IPREFIX$PREFIX" 2>/dev/null) || { _files; return; }
+if [[ $clamp_rules == '# clamp values '* ]]; then
+    local clamp_line expl
+    local -i clamp_width=0
+    local -a clamp_lines clamp_values clamp_shown
+    clamp_lines=("${(@f)clamp_rules}")
+    compset -p ${clamp_lines[1]##* }
+    shift clamp_lines
+    clamp_values=("${(@)clamp_lines%%$'\t'*}")
+    for clamp_line in "${(@)clamp_values}"; do
+        (( ${(m)#clamp_line} > clamp_width )) && clamp_width=${(m)#clamp_line}
+    done
+    for clamp_line in "${(@)clamp_lines}"; do
+        if [[ $clamp_line == *$'\t'* ]]; then
+            clamp_shown+=("${(mr:clamp_width:)clamp_line%%$'\t'*}  -- ${clamp_line#*$'\t'}")
+        else
+            clamp_shown+=("$clamp_line")
+        fi
+    done
+    if [[ $clamp_rules == *$'\t'* ]]; then
+        _wanted values expl value compadd -l -d clamp_shown -a clamp_values
+    else
+        _wanted values expl value compadd -a clamp_values
+    fi
+    return
+fi
 eval "$clamp_rules"
 "#
 
@@ -176,11 +226,20 @@ priv const FISH_COMPLETION: str = r#"# Dynamic Fish completion for @NAME@
 function __clamp_@IDENT@
     set -l tokens (commandline -opc)
     set -q tokens[1]; or return
-    command "$tokens[1]" __complete fish 2>/dev/null | command fish --no-config -c '
+    set -l line (commandline -cp | string collect)
+    set -l rules (command "$tokens[1]" __complete fish "$line" 2>/dev/null)
+    if string match -q '# clamp values*' -- "$rules[1]"
+        set -e rules[1]
+        for value in $rules
+            printf '%s\n' "$value"
+        end
+        return
+    end
+    printf '%s\n' $rules | command fish --no-config -c '
         set -g fish_complete_path
         source
         complete -C "$argv[1]"
-    ' -- (commandline -cp)
+    ' -- "$line"
 end
 complete -c '@NAME@' -f -a '(__clamp_@IDENT@)'
 "#

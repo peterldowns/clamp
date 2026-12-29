@@ -1,0 +1,304 @@
+namespace clamp
+
+/// One value to offer on Tab. Zsh and Fish show the description beside it.
+pub struct Candidate {
+    value: str,
+    description: str = "",
+}
+
+/// A command line up to the cursor, as the function given to `run_with_completion` sees it.
+pub struct Line {
+    /// The command typed so far, with spaces between names, such as `"group show"`. Aliases are
+    /// replaced by the command's own name. Empty at the root.
+    command: str,
+    /// The field that the word under the cursor fills, as your argument struct spells it.
+    argument: str,
+    /// The part of the value before the cursor. Candidates that don't fit it are left out for you.
+    prefix: str,
+    priv matches: cli.Matches,
+    priv command_id: cli.CmdId,
+}
+
+/// Read the current command's arguments into `S`: its own struct, or a smaller one that repeats
+/// only the fields you need. The value under the cursor isn't included. A required `str` that is
+/// still missing reads as `""`; other required types fail.
+pub fn Line.args<S: cli.Command>(line: Line) -> S fails { cli.Usage } {
+    cli.Command.decode<S>(line.matches, line.command_id)?
+}
+
+/// Read the options shared by every command into `S`, in the same way as `args`.
+pub fn Line.shared<S: cli.Command>(line: Line) -> S fails { cli.Usage } {
+    cli.Command.decode<S>(line.matches, cli.ROOT_CMD)?
+}
+
+/// `run`, plus values that your own code computes when someone presses Tab.
+///
+/// `complete` is asked about each value being typed. Return `.Some(candidates)` to offer exactly
+/// those, or `.None` to leave the value to its type and its `complete` attribute. It runs instead
+/// of `dispatch`, and must not print.
+@inline
+pub fn run_with_completion<T: cli.Command>(app: App, complete: |Line| -> Option<Vec<Candidate>>, dispatch: |T| -> u8 fails E) -> u8
+    needs { std.sys.Env, std.sys.Stdio } fails E {
+    if tab_request() is .Some(tab) {
+        match at_cursor(app, full_tree<T>(app), tab.words) {
+            AtCursor.Value(typed) => if complete(typed.line) is .Some(candidates) {
+                return write_output(render_values(tab, typed.option, offered(typed, candidates, tab.shell is .Bash)))
+            },
+            AtCursor.Refused => return write_output(render_values(tab, "", [])),
+            AtCursor.Other => (),
+        }
+    }
+    run<T>(app, dispatch)?
+}
+
+/// What Tab would offer at the end of `line`, for tests. `line` starts with the program's name, as
+/// in `"ship deploy bu"`. `.None` means `complete` left the value to its `complete` attribute.
+@inline
+pub fn complete_line<T: cli.Command>(app: App, line: str, complete: |Line| -> Option<Vec<Candidate>>) -> Option<Vec<Candidate>>
+    needs { std.sys.Env } {
+    match at_cursor(app, full_tree<T>(app), split_typed(line, "", .Bash)) {
+        AtCursor.Value(typed) => {
+            let .Some(candidates) = complete(typed.line) else { return .None }
+            .Some(offered(typed, candidates, true))
+        },
+        AtCursor.Refused => .Some([]),
+        AtCursor.Other => .None,
+    }
+}
+
+priv fn full_tree<T: cli.Command>(app: App) -> cli.Spec {
+    command_tree(app, cli.with_version(cli.describe<T>(app.name), app.version_string()))
+}
+
+/// What an installed script sends on Tab: `__complete <shell> <line>`, and for Bash also its word
+/// break characters and `raw` or `quoted`. A script from clamp 0.1 stops after the shell and gets
+/// the rules for the whole program.
+priv struct TabRequest {
+    shell: cli.Shell,
+    words: TypedWords,
+    raw: bool,
+}
+
+priv fn tab_request() -> Option<TabRequest> needs { std.sys.Env } {
+    let .Some(first) = std.sys.Env.arg_bytes(0) else { return .None }
+    if !std.bytes.eq(first.view_of(), b"__complete") { return .None }
+    let args = std.os.args_bytes()
+    if args.len() < 3 { return .None }
+    let .Some(shell) = completion_shell(args[1]) else { return .None }
+    let line = args[2].to_str() catch { std.Malformed { .. } => return .None }
+    let breaks = if args.len() > 3 { args[3].to_str() ?? "" } else { "" }
+    let raw = args.len() > 4 && std.bytes.eq(args[4].view_of(), b"raw")
+    .Some(TabRequest { shell, words: split_typed(line, breaks, shell), raw })
+}
+
+/// What the word under the cursor is.
+priv enum AtCursor {
+    Value(TypedValue),
+    /// A value that conflicts with something already on the line, so no candidate would work.
+    Refused,
+    /// A command, the name of an option, a word for one of clamp's own commands, or part of a line
+    /// that the program can't read. The rules handle these.
+    Other,
+}
+
+priv struct TypedValue {
+    line: Line,
+    /// The part of the word before the value, such as `--id=`.
+    option: str,
+    /// Commands that could stand here instead of the value.
+    commands: Vec<str>,
+}
+
+/// Marks the end of the word under the cursor, so that std.cli's own parser says which argument it
+/// fills. A command line that already holds this control character isn't read.
+priv const CURSOR: str = "\u{1}"
+
+priv fn at_cursor(app: App, tree: cli.Spec, words: TypedWords) -> AtCursor needs { std.sys.Env } {
+    if words.before.is_empty() || words.current.contains(CURSOR) { return .Other }
+    let before = words.before[1..].to_vec()
+    if before.len() > 0 && is_builtin(app, before[0]) { return .Other }
+
+    let marked = before.clone()
+    marked.push("${words.current}$CURSOR")
+    let probe = try { match_unfinished(tree, marked)? } catch {
+        // Conflicts are checked last, once every word has been read.
+        cli.Usage { kind: cli.UsageKind.Error { err: cli.ParseError.Conflict { .. } }, .. } => return .Refused,
+        cli.Usage { .. } => return .Other,
+    }
+    let .Some((argument, prefix)) = cursor_argument(probe) else { return .Other }
+    if !words.current.ends_with(prefix) { return .Other }
+    let option = words.current[0..words.current.len() - prefix.len()].clone()
+    // `-i` alone is still the option's name. `-i0` and `--id=` have reached the value.
+    if prefix.is_empty() && option.starts_with("-") && !option.contains("=") { return .Other }
+
+    if finished_part(option) is .Some(part) { before.push(part) }
+    let matches = try {
+        let read = match_unfinished(tree, before)?
+        // An operand may start with `-` when its argument allows it, but offer option names first.
+        if option.is_empty() && prefix.starts_with("-") && !before.contains("--") { return .Other }
+        read
+    } catch {
+        // The last word is the option that the cursor's word is a value for.
+        cli.Usage { .. } => {
+            let last = before.pop() ?? ""
+            if finished_part(last) is .Some(part) { before.push(part) }
+            try { match_unfinished(tree, before)? } catch { cli.Usage { .. } => return .Other }
+        },
+    }
+
+    let path: Vec<str> = []
+    let command_id = cli.ROOT_CMD
+    let parent = cli.ROOT_CMD
+    while cli.chosen(matches, command_id) != command_id {
+        parent = command_id
+        command_id = cli.chosen(matches, command_id)
+        let name = tree.command_name(command_id)
+        if !name.is_empty() { path.push(name.to_owned()) }
+    }
+    if path.len() > 0 && is_builtin(app, path[0]) { return .Other }
+    let commands = if option.is_empty() { commands_after(app, tree, parent, command_id, before) } else { [] }
+    .Value(TypedValue {
+        line: Line { command: std.text.join(path, " "), argument, prefix, matches, command_id },
+        option,
+        commands,
+    })
+}
+
+/// Match a line that may stop anywhere. std.cli lets an `early_exit` flag stand in for whatever is
+/// still missing, so add one. The real environment still fills in `env` options.
+priv fn match_unfinished(tree: cli.Spec, words: Vec<str>) -> cli.Matches needs { std.sys.Env } fails { cli.Usage } {
+    let spec = tree.clone()
+    let _ = cli.arg(mut spec, cli.ROOT_CMD, "clamp-unfinished", .Flag, cli.Attrs {
+        role: .Flag { long: "clamp-unfinished" },
+        opts: cli.ArgOptions { early_exit: true },
+        hidden: true,
+    })
+    let args: Vec<str> = ["--clamp-unfinished"]
+    for word in words { args.push(word.clone()) }
+    provide { TypedArgs(args) } { cli.match_env_bytes(move spec)? }
+}
+
+/// The process environment with another command line.
+priv layer TypedArgs(args: Vec<str>): std.sys.Env needs { std.sys.Env } {
+    fn arg(i: u64) -> Option<str> { args.get_cloned(i) }
+    fn arg_bytes(i: u64) -> Option<std.bytes.Bytes> {
+        let .Some(word) = args.get_view(i) else { return .None }
+        let out = std.bytes.Bytes.new()
+        out.push_str(word)
+        .Some(out)
+    }
+    ..
+}
+
+/// The field that ends at the cursor, and what is typed of its value.
+priv fn cursor_argument(matches: cli.Matches) -> Option<(str, str)> {
+    let command = cli.ROOT_CMD
+    loop {
+        for arg in matches.spec.args {
+            for text in cli.texts(matches, command, arg.field) {
+                if text.ends_with(CURSOR) { return .Some((arg.field.clone(), text[0..text.len() - CURSOR.len()].clone())) }
+            }
+        }
+        let next = cli.chosen(matches, command)
+        if next == command { return .None }
+        command = next
+    }
+}
+
+/// What the start of a word says without the value at its end: `-a` for `-ai`, whose `i` takes the
+/// value, and `--zone=eu` for the comma-separated `--zone=eu,`.
+priv fn finished_part(start: str) -> Option<str> {
+    if start.is_empty() || start.ends_with("=") { return .None }
+    let part = start[0..start.floor_char_boundary(start.len() - 1)].clone()
+    let names_option = start.starts_with("--") && !start.contains("=")
+    if names_option || part.is_empty() || part == "-" { .None } else { .Some(part) }
+}
+
+/// Whether `name` is a command that clamp adds and answers itself.
+priv fn is_builtin(app: App, name: str) -> bool {
+    if name == "help" || name == "completion" { return true }
+    name == "guide" && !app.guides.is_empty()
+}
+
+/// The commands that could come next. Only a command that takes values without being named, such as
+/// a `root: true` variant, leaves room for both.
+priv fn commands_after(app: App, tree: cli.Spec, parent: cli.CmdId, current: cli.CmdId, before: Vec<str>) -> Vec<str> needs { std.sys.Env } {
+    let names: Vec<str> = []
+    if tree.cmds.len() <= 1 {
+        if before.is_empty() {
+            if app.show_completion { names.push("completion") }
+            if !app.guides.is_empty() { names.push("guide") }
+        }
+        return names
+    }
+    if !tree.command_name(current).is_empty() { return names }
+    for command in tree.cmds {
+        if command.hidden || command.name.is_empty() || names.contains(command.name) { continue }
+        if tree.find_child(parent, command.name) is .Some(_) { names.push(command.name.clone()) }
+    }
+    if names.is_empty() { return names }
+    // An earlier value rules commands out. Ask the parser instead of guessing.
+    let next = before.clone()
+    next.push(names[0].clone())
+    let matches = try { match_unfinished(tree, next)? } catch { cli.Usage { .. } => return [] }
+    if tree.command_name(cli.chosen(matches, parent)) == names[0] { names } else { [] }
+}
+
+/// What to offer: the candidates, after any commands that could stand here. `matching` keeps only
+/// those that continue the typed word; Zsh and Fish choose for themselves, by the user's settings. A
+/// name with a line break or another control character doesn't fit on one line of a menu, so leave
+/// it out rather than offer a different name.
+priv fn offered(typed: TypedValue, candidates: Vec<Candidate>, matching: bool) -> Vec<Candidate> {
+    let out: Vec<Candidate> = []
+    for name in typed.commands {
+        if !matching || name.starts_with(typed.line.prefix) { out.push(Candidate { value: name.clone() }) }
+    }
+    for candidate in candidates {
+        if candidate.value.is_empty() || has_control(candidate.value) { continue }
+        if !matching || candidate.value.starts_with(typed.line.prefix) { out.push(candidate.clone()) }
+    }
+    out
+}
+
+priv fn has_control(text: str) -> bool {
+    for ch in text.chars() {
+        if is_control(ch) { return true }
+    }
+    false
+}
+
+priv fn is_control(ch: u32) -> bool {
+    ch < 32 || (ch >= 127 && ch < 160)
+}
+
+/// The first line of an answer that holds values. Anything else is rules for the shell to run.
+priv const VALUES: str = "# clamp values"
+
+/// One value per line, as text that no shell script runs. Bash gets the text to insert, quoted.
+/// Zsh and Fish quote for themselves.
+priv fn render_values(tab: TabRequest, option: str, candidates: Vec<Candidate>) -> str {
+    // Zsh completes the value by itself, so it needs to know how many characters come before it.
+    let out = "$VALUES ${std.text.char_count(option)}\n"
+    for candidate in candidates {
+        let word = "$option${candidate.value}"
+        match tab.shell {
+            cli.Shell.Bash => {
+                let rest = word[tab.words.kept..].clone()
+                out.push(if tab.raw { rest } else { bash_quoted(rest, tab.words.quote) })
+            },
+            cli.Shell.Zsh => out.push(described(candidate.value, candidate)),
+            cli.Shell.Fish => out.push(described(word, candidate)),
+        }
+        out.push("\n")
+    }
+    out
+}
+
+priv fn described(value: str, candidate: Candidate) -> str {
+    if candidate.description.is_empty() { return value.clone() }
+    let out = "$value\t"
+    for ch in candidate.description.chars() {
+        out.push_scalar(if is_control(ch) { ' ' } else { ch })
+    }
+    out
+}
