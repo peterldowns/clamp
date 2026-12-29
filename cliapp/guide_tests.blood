@@ -1,0 +1,80 @@
+namespace cliapp
+
+priv fn guide_fixture() -> App {
+    let app = fixture_app()
+    app.guides = [
+        GuideTopic { topic: "overview", summary: "Start here.", markdown: "# Overview\n" },
+        GuideTopic { topic: "formats", summary: "Choose output.", markdown: "# Formats\n\nTry JSON." },
+    ]
+    app.examples.push(Example { command: "guide", invocation: "fixture guide formats" })
+    app
+}
+
+test "guides serve offline cards and list configured topics" {
+    provide { std.sys.Env.Test, std.sys.Stdio.Capture } {
+        let app = guide_fixture()
+        std.sys.Stdio.Capture.set_tty(true)
+        let overview = invoke<FixtureCommand>(app, ["guide"], fixture_dispatch)?
+        assert overview.code == 0
+        assert overview.out == "# Overview\n"
+        assert overview.err == ""
+        let card = invoke<FixtureCommand>(app, ["guide", "formats"], fixture_dispatch)?
+        assert card.code == 0
+        assert card.out == "# Formats\n\nTry JSON.\n"
+
+        let index = invoke<FixtureCommand>(app, ["guide", "list"], fixture_dispatch)?
+        assert index.code == 0
+        assert index.out == "fixture guide topics:\n  overview  Start here.\n  formats  Choose output.\n"
+        assert index.err == ""
+
+        app.guides = [GuideTopic { topic: "formats", summary: "Choose output.", markdown: "Formats" }]
+        assert invoke<FixtureCommand>(app, ["guide"], fixture_dispatch)?.out ==
+            invoke<FixtureCommand>(app, ["guide", "list"], fixture_dispatch)?.out
+    }
+}
+
+test "guide discovery is optional and uses configured topics" {
+    provide { std.sys.Env.Test, std.sys.Stdio.Capture } {
+        let disabled = fixture(["guide"])?
+        assert disabled.code == 7
+        assert disabled.out == "root: guide\n"
+        assert !fixture(["--help"])?.out.contains("Read the offline guides.")
+
+        let app = guide_fixture()
+        app.show_completion = false
+        let root = invoke<FixtureCommand>(app, ["--help"], fixture_dispatch)?
+        assert root.out.contains("Read the offline guides.")
+        assert !root.out.contains("Generate a shell completion script.")
+        assert !root.out.contains("fixture guide formats")
+
+        let help = invoke<FixtureCommand>(app, ["guide", "--help"], fixture_dispatch)?
+        assert help.code == 0
+        assert help.out.contains("Usage: fixture guide [TOPIC]")
+        assert help.out.contains("list, overview, formats")
+        assert help.out.contains("fixture guide formats")
+        assert invoke<FixtureCommand>(app, ["help", "guide"], fixture_dispatch)?.out == help.out
+
+        for shell in ["bash", "zsh", "fish"] {
+            let rules = invoke<FixtureCommand>(app, ["__complete", shell.clone()], fixture_dispatch)?
+            assert rules.code == 0
+            assert rules.out.contains("overview")
+            assert rules.out.contains("formats")
+        }
+    }
+}
+
+test "guide usage errors go to stderr" {
+    provide { std.sys.Env.Test, std.sys.Stdio.Capture } {
+        let app = guide_fixture()
+        let missing = invoke<FixtureCommand>(app, ["guide", "missing"], fixture_dispatch)?
+        assert missing.code == 2
+        assert missing.out == ""
+        assert missing.err.contains("unknown guide topic 'missing'")
+        assert missing.err.contains("fixture guide list")
+
+        let extra = invoke<FixtureCommand>(app, ["guide", "formats", "extra"], fixture_dispatch)?
+        assert extra.code == 2
+        assert extra.out == ""
+        assert extra.err.contains("fixture guide [TOPIC]")
+    }
+}

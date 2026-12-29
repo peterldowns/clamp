@@ -1,0 +1,48 @@
+namespace textsize
+
+priv fn textsize_guides() -> Vec<cliapp.GuideTopic> {
+    [
+        cliapp.GuideTopic {
+            topic: "overview",
+            summary: "Get started with textsize.",
+            markdown: OVERVIEW,
+        },
+        cliapp.GuideTopic {
+            topic: "measurements",
+            summary: "Understand bytes, code points, and words.",
+            markdown: MEASUREMENTS,
+        },
+        cliapp.GuideTopic {
+            topic: "output",
+            summary: "Use text or JSON output.",
+            markdown: OUTPUT,
+        },
+    ]
+}
+
+priv const OVERVIEW: str = r#"# Getting started with textsize
+
+Run `textsize 'café 🩸'` to count code points, or `textsize stats 'café 🩸'`
+to see bytes, code points, and words together.
+
+Run `textsize guide list` to find more topics.
+"#
+
+priv const MEASUREMENTS: str = r#"# Measurements
+
+- Bytes count the UTF-8 encoding. `é` takes two bytes.
+- Code points count Unicode scalars. A combining mark is a separate code point.
+- Words count runs of non-whitespace characters. Runs of Unicode whitespace
+  separate words.
+
+Try `textsize inspect stats 'café 🩸'` for an example with all three counts.
+"#
+
+priv const OUTPUT: str = r#"# Output formats
+
+The stats command prints a labeled text report by default. Use `--format json`
+to get an object with numeric `bytes`, `code_points`, and `words` fields.
+
+    textsize stats --format json 'café 🩸'
+    {"bytes":10,"code_points":6,"words":2}
+"#

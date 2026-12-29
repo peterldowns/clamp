@@ -14,6 +14,8 @@ pub struct App {
     commit: str = "",
     docs_url: str = "",
     examples: Vec<Example> = [],
+    /// Enable the guide command with these cards. The overview card is shown by default.
+    guides: Vec<GuideTopic> = [],
     help_on_empty: bool = false,
     /// List completion in root help and shell suggestions.
     show_completion: bool = true,
@@ -28,7 +30,8 @@ pub fn App.version_string(app: App) -> str {
 }
 
 /// Parse with the derived command tree, then hand typed input to the CLI adapter.
-/// Leading `help`, `completion`, and `__complete` are reserved. Use `--` for literal operands.
+/// Leading `help`, `completion`, and `__complete` are reserved, as is `guide` when configured.
+/// Use `--` for literal operands.
 @inline
 pub fn run<T: cli.Command>(app: App, dispatch: |T| -> u8 fails E) -> u8 needs { std.sys.Env, std.sys.Stdio } fails E {
     let spec = cli.with_version(cli.describe<T>(app.name), app.version_string())
@@ -43,7 +46,10 @@ pub fn run<T: cli.Command>(app: App, dispatch: |T| -> u8 fails E) -> u8 needs { 
         if args.len() == 2 && std.bytes.eq(args[1].view_of(), b"completion") {
             return completion_help(app, spec)
         }
-        return help_path(app, spec, args.view_of()[1..])
+        return help_path(app, guide_spec(app, move spec), args.view_of()[1..])
+    }
+    if !app.guides.is_empty() && !args.is_empty() && std.bytes.eq(args[0].view_of(), b"guide") {
+        return run_guide(app, move spec, args.view_of()[1..])
     }
     if !args.is_empty() && std.bytes.eq(args[0].view_of(), b"completion") {
         if args.len() == 2 && (std.bytes.eq(args[1].view_of(), b"--help") || std.bytes.eq(args[1].view_of(), b"-h")) {
@@ -56,7 +62,7 @@ pub fn run<T: cli.Command>(app: App, dispatch: |T| -> u8 fails E) -> u8 needs { 
     }
     if !args.is_empty() && std.bytes.eq(args[0].view_of(), b"__complete") {
         if args.len() == 2 && completion_shell(args[1]) is .Some(shell) {
-            return write_output(live_completion(completion_spec(app, move spec), shell))
+            return write_output(live_completion(presentation_spec(app, move spec), shell))
         }
         return 2
     }
@@ -90,8 +96,12 @@ priv fn show_help(app: App, spec: cli.Spec, command: cli.CmdId) -> u8 needs { st
 }
 
 priv fn show_root_help(app: App, move spec: cli.Spec, level: cli.HelpLevel) -> u8 needs { std.sys.Env, std.sys.Stdio } {
-    let listed = completion_spec(app, move spec)
+    let listed = presentation_spec(app, move spec)
     print_help(app, listed, cli.usage(listed, cli.ROOT_CMD), cli.help(listed, cli.ROOT_CMD, level))
+}
+
+priv fn presentation_spec(app: App, move spec: cli.Spec) -> cli.Spec {
+    guide_spec(app, completion_spec(app, move spec))
 }
 
 priv fn report<T: cli.Command>(app: App, usage: cli.Usage) -> u8 needs { std.sys.Env, std.sys.Stdio } {

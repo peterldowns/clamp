@@ -28,6 +28,9 @@ mise run lint
 ./textsize inspect stats --format json 'café 🩸'
 ./textsize help inspect stats
 ./textsize inspect stats --help
+./textsize guide
+./textsize guide list
+./textsize guide measurements
 ./textsize --version
 ```
 
@@ -84,6 +87,13 @@ and [the demo manifest](package.blood).
    script's revision as `commit` to include it in `--version`.
 3. Map the decoded command to an application operation in `dispatch`, then
    turn the result into CLI output and an exit code. See [the example adapter](main.blood).
+
+To add offline guides, set `App.guides` to a list of
+`cliapp.GuideTopic { topic, summary, markdown }` values. cliapp registers
+`guide`, lists topic summaries with `guide list`, and offers the configured
+topics in help and shell completion. `guide` opens `overview` when present
+and otherwise lists topics. Use unique topic names and reserve `list` for
+the index. The [demo guides](guides.blood) are compiled into the executable.
 
 The same command definition drives parsing, help, and shell completion. Help
 and errors use color on their respective terminals and honor `NO_COLOR` and

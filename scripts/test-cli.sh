@@ -33,6 +33,14 @@ else
     commit=unknown
 fi
 expect "0.1.0+commit.$commit" ./textsize --version
+./textsize guide > "$tmp/guide-overview"
+./textsize guide overview > "$tmp/guide-explicit"
+cmp "$tmp/guide-overview" "$tmp/guide-explicit"
+grep -Fq '# Getting started with textsize' "$tmp/guide-overview"
+./textsize guide list > "$tmp/guide-list"
+grep -Fq 'measurements  Understand bytes' "$tmp/guide-list"
+./textsize guide measurements > "$tmp/guide-card"
+grep -Fq '# Measurements' "$tmp/guide-card"
 
 ./textsize > "$tmp/root-help"
 ./textsize --help > "$tmp/root-flag"
@@ -134,6 +142,10 @@ COMP_WORDS=(./textsize inspect stats --format j)
 COMP_CWORD=4
 __cliapp_textsize
 [[ "${COMPREPLY[*]}" == json ]] || exit 1
+COMP_WORDS=(./textsize guide mea)
+COMP_CWORD=2
+__cliapp_textsize
+[[ "${COMPREPLY[*]}" == measurements ]] || exit 1
 COMP_WORDS=(./textsize completion z)
 COMP_CWORD=2
 __cliapp_textsize

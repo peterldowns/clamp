@@ -1,0 +1,59 @@
+namespace cliapp
+
+/// An offline guide card. Use unique topic names and reserve "list" for the index.
+pub struct GuideTopic {
+    topic: str,
+    summary: str,
+    markdown: str,
+}
+
+priv fn guide_spec(app: App, move spec: cli.Spec) -> cli.Spec {
+    if app.guides.is_empty() || spec.find_child(cli.ROOT_CMD, "guide").is_some() {
+        return spec
+    }
+    let id = cli.sub(mut spec, cli.ROOT_CMD, "guide", "Read the offline guides.")
+    let choices: Vec<str> = ["list"]
+    for guide in app.guides { choices.push(guide.topic.clone()) }
+    let _ = cli.arg(mut spec, id, "topic", .Maybe, cli.Attrs {
+        role: .Positional { value_name: "TOPIC", r#default: .None },
+        help: "Topic to read, or list to show all topics",
+        choices,
+    })
+    spec
+}
+
+priv fn run_guide(app: App, move spec: cli.Spec, args: [std.bytes.Bytes]) -> u8 needs { std.sys.Env, std.sys.Stdio } {
+    let program = spec.command_name(cli.ROOT_CMD).clone()
+    if args.len > 1 {
+        return write_error("error: expected '$program guide [TOPIC]'\n", 2)
+    }
+    let topic = if args.len == 0 {
+        "overview"
+    } else {
+        args[0].to_str() catch {
+            std.Malformed { .. } => return write_error("error: guide topics must be valid UTF-8\n", 2),
+        }
+    }
+    if topic == "--help" || topic == "-h" || topic == "--help-all" {
+        let listed = guide_spec(app, move spec)
+        let .Some(command) = listed.find_child(cli.ROOT_CMD, "guide") else { return 2 }
+        return show_help(app, listed, command)
+    }
+    if topic == "list" { return list_guides(app, program) }
+    for guide in app.guides {
+        if guide.topic == topic {
+            let body = guide.markdown
+            return write_output(if body.ends_with("\n") { body.clone() } else { "$body\n" })
+        }
+    }
+    if args.len == 0 { return list_guides(app, program) }
+    write_error("error: unknown guide topic '$topic'\nRun '$program guide list' to see available topics.\n", 2)
+}
+
+priv fn list_guides(app: App, program: str) -> u8 needs { std.sys.Stdio } {
+    let out = "$program guide topics:\n"
+    for guide in app.guides {
+        out.push("  ${guide.topic}  ${guide.summary}\n")
+    }
+    write_output(out)
+}
