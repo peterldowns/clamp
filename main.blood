@@ -1,0 +1,34 @@
+namespace textsize
+
+/// Count the Unicode code points or UTF-8 bytes in a string.
+@derive(cli.Command)
+pub struct TextSize {
+    @cli.Command(short: "b", help: "Count UTF-8 bytes")
+    bytes: bool,
+    @cli.Command(positional: true, help: "Text to measure")
+    text: str,
+}
+
+pub fn measure(text: str, bytes: bool) -> u64 {
+    if bytes {
+        return text.len()
+    }
+
+    let count: u64 = 0
+    for _ in text.chars() {
+        count += 1
+    }
+    count
+}
+
+pub fn main() -> u8 needs { std.sys.Env, std.sys.Stdio } {
+    try {
+        let options = cli.parse_versioned_bytes<TextSize>("textsize", "0.1.0", std.os.args_bytes())?
+        let count = measure(options.text, options.bytes)
+        std.sys.Stdio.write_out("$count\n")?
+        0
+    } catch {
+        std.sys.IoError { .. } => 1,
+        usage => cli.report(usage),
+    }
+}

@@ -1,0 +1,17 @@
+namespace textsize
+
+test "counts code points by default and bytes on request" {
+    assert measure("café 🩸", false) == 6
+    assert measure("café 🩸", true) == 10
+}
+
+test "empty text measures zero" {
+    assert measure("", false) == 0
+    assert measure("", true) == 0
+}
+
+test "parses the byte flag and positional text" {
+    let options = cli.parse<TextSize>(["--bytes", "two words"])?
+    assert options.bytes
+    assert options.text == "two words"
+}

@@ -1,0 +1,11 @@
+[tasks.build]
+description = "Build the textsize executable"
+run = "blood build -o ./textsize"
+
+[tasks.test]
+description = "Run the Blood tests"
+run = "blood test"
+
+[tasks.lint]
+description = "Lint the Blood package"
+run = "blood lint"

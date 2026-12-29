@@ -1,0 +1,6 @@
+Package {
+    name: "textsize"
+    version: "0.1.0"
+    entry: "textsize.main"
+    toolchain: "0.0.26"
+}
