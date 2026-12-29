@@ -1,0 +1,83 @@
+namespace clamp
+
+/// Options for every command, then the command.
+@derive(Copy, cli.Command)
+priv struct SharedArgs {
+    @cli.Command(section: "Logging", default: "text", help: "Format of each log line")
+    log_format: FixtureFormat,
+    command: ChangedFixture,
+}
+
+priv fn shared(args: [str], show_completion: bool = true) -> Invocation fails { std.Malformed } {
+    let app = App {
+        name: "sh",
+        version: "1.2.3",
+        show_completion,
+        guides: [GuideTopic { topic: "overview", summary: "Start here.", markdown: "# Start\n" }],
+    }
+    provide { std.sys.Env.Test, std.sys.Stdio.Capture } {
+        let words: Vec<str> = []
+        for arg in args { words.push(arg.clone()) }
+        invoke<SharedArgs>(app, words, |_| { 99 })?
+    }
+}
+
+test "options for every command also work around completion and guide" {
+    let script = shared(["completion", "bash"])?
+    assert script.code == 0
+    assert shared(["--log-format", "json", "completion", "bash"])?.out == script.out
+    assert shared(["completion", "bash", "--log-format=json"])?.out == script.out
+    assert shared(["--log-format", "json", "completion", "bash"], false)?.out == script.out
+
+    let card = shared(["guide"])?
+    assert card.out.contains("# Start")
+    assert shared(["--log-format", "json", "guide"])?.out == card.out
+    assert shared(["guide", "overview", "--log-format", "json"])?.out == card.out
+    assert shared(["--log-format", "json", "fresh"])?.code == 99
+
+    for command in ["completion", "guide"] {
+        let page = shared([command.clone(), "--help"])?
+        assert page.out.contains("--log-format <LOG_FORMAT>")
+        assert shared(["help", command.clone()])?.out == page.out
+    }
+}
+
+test "help works after an option for every command" {
+    assert shared(["--log-format", "json", "help"])?.out == shared(["--help"])?.out
+    assert shared(["--log-format", "json", "help", "fresh"])?.out == shared(["fresh", "--help"])?.out
+    assert shared(["help", "fresh", "--log-format", "json"])?.out == shared(["fresh", "--help"])?.out
+    let missing = shared(["--log-format", "json", "help", "nope"])?
+    assert missing.code == 2
+    assert missing.err.contains("unknown command 'nope'")
+    assert !shared(["--help"])?.out.contains("Print help for a command")
+}
+
+test "a bad shared option is refused before any command runs" {
+    let lines: Vec<Vec<str>> = [["completion", "bash"], ["guide"], ["help"], ["help", "fresh"], ["fresh"]]
+    for line in lines {
+        let args: Vec<str> = ["--log-format", "xml"]
+        for word in line { args.push(word.clone()) }
+        let bad = shared(args)?
+        assert bad.code == 2
+        assert bad.out == ""
+        assert bad.err.contains("expected one of: text, json")
+    }
+}
+
+test "mistyped built-in commands get a tip" {
+    assert shared(["guid"])?.err.contains("a similar subcommand exists: 'guide'")
+    assert shared(["completio"])?.err.contains("a similar subcommand exists: 'completion'")
+    assert !shared(["completio"], false)?.err.contains("'completion'")
+}
+
+test "an unknown option is never offered back as a value" {
+    for args in [["fresh", "--json"], ["completion", "--json"], ["guide", "--json"]] {
+        let bad = shared(args)?
+        assert bad.code == 2
+        assert bad.err.contains("unexpected argument '--json' found")
+        assert !bad.err.contains("tip:")
+        assert bad.err.contains("For more information, try '--help'.")
+    }
+    let near = shared(["fresh", "--log-forma", "json"])?
+    assert near.err.contains("a similar argument exists: '--log-format'")
+}

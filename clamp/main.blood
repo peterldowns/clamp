@@ -32,7 +32,8 @@ pub fn App.version_string(app: App) -> str {
 
 /// Parse with the derived command tree, then hand typed input to the CLI adapter.
 /// Leading `help`, `completion`, and `__complete` are reserved, as is `guide` when configured.
-/// Use `--` for literal operands.
+/// Use `--` for literal operands. Options that `T` declares for every command also work before and
+/// after these commands.
 @inline
 pub fn run<T: cli.Command>(app: App, dispatch: |T| -> u8 fails E) -> u8 needs { std.sys.Env, std.sys.Stdio } fails E {
     let spec = cli.with_version(cli.describe<T>(app.name), app.version_string())
@@ -40,22 +41,22 @@ pub fn run<T: cli.Command>(app: App, dispatch: |T| -> u8 fails E) -> u8 needs { 
     if args.is_empty() && app.help_on_empty {
         return show_root_help<T>(app, move spec, .Long)
     }
-    if !args.is_empty() && std.bytes.eq(args[0].view_of(), b"help") {
+    if !args.is_empty() && !joins_tree(spec, "help") && std.bytes.eq(args[0].view_of(), b"help") {
         if args.len() == 1 {
             return show_root_help<T>(app, move spec, .Long)
         }
-        let listed = if std.bytes.eq(args[1].view_of(), b"completion") {
+        let listed = if std.bytes.eq(args[1].view_of(), b"completion") && !joins_tree(spec, "completion") {
             builtin_spec(app, spec.command_name(cli.ROOT_CMD))
         } else {
-            presentation_spec<T>(app, move spec)
+            command_tree(app, operand_spec<T>(app, move spec))
         }
-        return help_path(app, listed, args.view_of()[1..])
-    }
-    if !app.guides.is_empty() && !args.is_empty() && std.bytes.eq(args[0].view_of(), b"guide") {
-        return run_guide(app, builtin_spec(app, spec.command_name(cli.ROOT_CMD)), args)
-    }
-    if !args.is_empty() && std.bytes.eq(args[0].view_of(), b"completion") {
-        return run_completion(app, builtin_spec(app, spec.command_name(cli.ROOT_CMD)), args)
+        let names: Vec<str> = []
+        for part in args.view_of()[1..] {
+            names.push(part.to_str() catch {
+                std.Malformed { .. } => return write_error("error: command names must be valid UTF-8\n", 2),
+            })
+        }
+        return help_path(app, listed, names)
     }
     if !args.is_empty() && std.bytes.eq(args[0].view_of(), b"__complete") {
         if args.len() == 2 && completion_shell(args[1]) is .Some(shell) {
@@ -63,22 +64,83 @@ pub fn run<T: cli.Command>(app: App, dispatch: |T| -> u8 fails E) -> u8 needs { 
         }
         return 2
     }
+    if !args.is_empty() && !joins_tree(spec, "guide") && !app.guides.is_empty() && std.bytes.eq(args[0].view_of(), b"guide") {
+        return run_guide(app, builtin_spec(app, spec.command_name(cli.ROOT_CMD)), args)
+    }
+    if !args.is_empty() && !joins_tree(spec, "completion") && std.bytes.eq(args[0].view_of(), b"completion") {
+        return run_completion(app, builtin_spec(app, spec.command_name(cli.ROOT_CMD)), args)
+    }
 
+    let help = joins_tree(spec, "help")
+    let guide = !app.guides.is_empty() && joins_tree(spec, "guide")
+    let completion = joins_tree(spec, "completion")
+    let tree = command_tree(app, move spec)
     let command: T = try {
-        let matches = cli.match_env_bytes(move spec)?
+        let matches = cli.match_env_bytes(tree.clone())?
+        let chosen = cli.chosen(matches, cli.ROOT_CMD)
+        let name = if chosen == cli.ROOT_CMD { "" } else { tree.command_name(chosen).to_owned() }
+        if (help && name == "help") || (guide && name == "guide") || (completion && name == "completion") {
+            check_shared_options<T>(matches)?
+            if name == "guide" { return run_guide(app, tree, args) }
+            if name == "completion" { return run_completion(app, tree, args) }
+            let names = cli.texts(matches, chosen, "command")
+            if names.is_empty() {
+                return show_root_help<T>(app, cli.with_version(cli.describe<T>(app.name), app.version_string()), .Long)
+            }
+            return help_path(app, tree, names)
+        }
         cli.Command.decode<T>(matches, cli.ROOT_CMD)?
     } catch {
-        usage => return report<T>(app, usage),
+        usage => return report<T>(app, tree, usage),
     }
     dispatch(command)?
 }
 
-priv fn help_path(app: App, spec: cli.Spec, path: [std.bytes.Bytes]) -> u8 needs { std.sys.Env, std.sys.Stdio } {
+/// `T` can't be decoded when the command is one of clamp's, but the options it shares with every
+/// command can still have bad values. Report those, and only those.
+priv fn check_shared_options<T: cli.Command>(matches: cli.Matches) fails { cli.Usage } {
+    try {
+        let _ = cli.Command.decode<T>(matches, cli.ROOT_CMD)?
+    } catch {
+        usage => if usage.kind is cli.UsageKind.Error { err: cli.ParseError.InvalidValue { cmd, .. } } && cmd == cli.ROOT_CMD {
+            fail usage
+        },
+    }
+}
+
+/// Whether clamp's command `name` can sit beside the app's own. A program without commands takes
+/// operands at the root, and an app may declare the name itself. Then clamp only answers to `name`
+/// as the first word.
+priv fn joins_tree(spec: cli.Spec, name: str) -> bool {
+    spec.cmds.len() > 1 && spec.find_child(cli.ROOT_CMD, name) is .None
+}
+
+/// The app's commands plus clamp's, as std.cli parses them. `completion` is hidden, not missing,
+/// when `show_completion` is off, so it still works when typed. So is `help`, which every page
+/// already offers as `--help`.
+priv fn command_tree(app: App, move spec: cli.Spec) -> cli.Spec {
+    if spec.cmds.len() <= 1 { return spec }
+    if spec.find_child(cli.ROOT_CMD, "help") is .None {
+        let command = cli.sub(mut spec, cli.ROOT_CMD, "help", "Print help for a command.")
+        cli.Command.spec<HelpArgs>(mut spec, command)
+        cli.hide(mut spec, command)
+    }
+    if spec.find_child(cli.ROOT_CMD, "completion") is .None {
+        let command = completion_command(mut spec)
+        if !app.show_completion { cli.hide(mut spec, command) }
+    }
+    guide_spec(app, move spec)
+}
+
+@derive(cli.Command)
+priv struct HelpArgs {
+    @cli.Command(positional: true, help: "Command to describe")
+    command: Vec<str>,
+}
+
+priv fn help_path(app: App, spec: cli.Spec, path: [str]) -> u8 needs { std.sys.Env, std.sys.Stdio } {
     let command = cli.ROOT_CMD
-    for part in path {
-        let name = part.to_str() catch {
-            std.Malformed { .. } => return write_error("error: command names must be valid UTF-8\n", 2),
-        }
+    for name in path {
         let .Some(child) = spec.find_child(command, name) else {
             return write_error("error: unknown command '$name'\n\n${cli.usage(spec, command)}\n", 2)
         }
@@ -122,24 +184,28 @@ priv fn report_builtin(app: App, spec: cli.Spec, usage: cli.Usage) -> u8 needs {
     match usage.kind {
         cli.UsageKind.Help { .. } => print_help(app, spec, usage.usage, usage.message),
         cli.UsageKind.Completion { shell } => install_completion(spec, shell),
-        cli.UsageKind.Error { .. } => write_error(usage.message, usage.code),
+        cli.UsageKind.Error { .. } => write_error(error_text(spec, usage), usage.code),
         _ => write_output(usage.message),
     }
 }
 
-priv fn report<T: cli.Command>(app: App, usage: cli.Usage) -> u8 needs { std.sys.Env, std.sys.Stdio } {
+priv fn report<T: cli.Command>(app: App, spec: cli.Spec, usage: cli.Usage) -> u8 needs { std.sys.Env, std.sys.Stdio } {
     match usage.kind {
-        cli.UsageKind.Help { level } => {
-            let spec = cli.with_version(cli.describe<T>(app.name), app.version_string())
-            if usage.usage == cli.usage(spec, cli.ROOT_CMD) {
-                return show_root_help<T>(app, move spec, level)
-            }
-            print_help(app, spec, usage.usage, usage.message)
+        cli.UsageKind.Help { level } if usage.usage == cli.usage(spec, cli.ROOT_CMD) => {
+            show_root_help<T>(app, cli.with_version(cli.describe<T>(app.name), app.version_string()), level)
         },
-        cli.UsageKind.Completion { shell } => install_completion(cli.describe<T>(app.name), shell),
-        cli.UsageKind.Error { .. } => write_error(usage.message, usage.code),
-        _ => write_output(usage.message),
+        _ => report_builtin(app, spec, usage),
     }
+}
+
+/// std.cli answers an unknown option with "to pass '--json' as a value, use '-- --json'". That
+/// names an option the program doesn't have, and following it runs the command on the wrong text.
+priv fn error_text(spec: cli.Spec, usage: cli.Usage) -> str {
+    if usage.kind is cli.UsageKind.Error { err: cli.ParseError.UnknownFlag { cmd, flag, suggestion, pass_through_tip: true } } {
+        let plain = cli.ParseError.UnknownFlag { cmd, flag: flag.clone(), suggestion: suggestion.clone() }
+        return cli.render_error(spec, plain, spec.error_style)
+    }
+    usage.message.clone()
 }
 
 priv fn print_help(app: App, spec: cli.Spec, usage: str, text: str) -> u8 needs { std.sys.Env, std.sys.Stdio } {
