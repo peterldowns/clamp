@@ -17,6 +17,8 @@ pub enum Command {
     /// Work with service logs.
     @cli.Command(alias: "log")
     Logs(LogsCommand),
+    /// Save a copy of a service's data.
+    Backup(BackupArgs),
 }
 
 @derive(cli.Command)
@@ -71,8 +73,8 @@ does this.
 
 ## Attributes
 
-These are the common ones. `blood show cli.internal.CommandAttrs` prints the
-full list with descriptions.
+These are the common ones for the fields of an argument struct.
+`blood show cli.internal.CommandAttrs` prints the full list with descriptions.
 
 | Attribute | Effect |
 | --- | --- |
@@ -87,9 +89,46 @@ full list with descriptions.
 | `delimiter: ","` | Split one value into several |
 | `conflicts: "quiet"` | Refuse the option together with another field |
 | `require: "config"` | Refuse the option without another field |
-| `section: "Input"` | List the option under its own heading |
-| `complete: "files"` | Complete file names; also `"dirs"`, `"none"`, or a list of words |
+| `section: "Input"` | List the argument under its own heading |
+| `short_help: false` | Leave it out of `-h`; `--help` still shows it |
 | `hidden: true` | Leave it out of help and completion; `--help-all` still shows it |
+| `complete: "files"` | Complete file names; also `"dirs"`, `"none"`, or a list of words |
+
+A command, which is a variant of the enum, takes only `help`, `alias`, `hidden`,
+and `root`. To put commands under headings, use
+[command groups](help.md#command-headings).
+
+This struct uses the attributes that shape help and completion:
+
+```blood
+@derive(cli.Command)
+pub struct BackupArgs {
+    /// The service to back up.
+    @cli.Command(positional: true, complete: "api web worker")
+    service: str,
+    /// Settings to read.
+    @cli.Command(section: "Input", value_name: "FILE", complete: "files")
+    config: Option<str>,
+    /// Where to write the backup.
+    @cli.Command(section: "Output", value_name: "DIR", complete: "dirs", default: ".")
+    out: str,
+    /// Compression level, from 1 to 9.
+    @cli.Command(section: "Output", short_help: false, default: "6")
+    level: u8,
+    /// A note to store with the backup.
+    @cli.Command(complete: "none")
+    note: Option<str>,
+    /// Keep temporary files.
+    @cli.Command(hidden: true)
+    keep_temp: bool,
+}
+```
+
+[Help tiers](help.md#help-tiers) shows the help it prints.
+[Shell completion](completion.md#what-it-completes) covers the `complete` values.
+
+`clamp.App` sets the program's `name` and `version`, so those two attributes on
+the command type have no effect. `about` and `after_help` on the type do apply.
 
 ## Errors and exit codes
 

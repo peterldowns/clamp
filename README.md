@@ -109,39 +109,6 @@ Argument parsing, the base help text, and typo tips come from Blood's standard
 `std.cli`. clamp adds the live completion scripts, guides, command headings,
 examples, colored help, and commit metadata.
 
-## For people and AI agents
-
-CLIs built with clamp are designed for both people and AI agents. A person gets
-color, tips, and Tab completion. An agent working from a shell can learn the
-program from `--help` and `guide list`, reads plain text when output is piped,
-and gets an exit code of 2 with the valid choices when it passes a bad value.
-
-To check this, we gave five models the [demo program](demo/main.blood) with no
-other documentation. Each did a few tasks with it, then wrote a candid review of
-how easy it was to figure out. This was one run per model, so treat the scores
-as anecdotes.
-
-| Model | Rating |
-| --- | --- |
-| [Claude Opus 5.6](demo/reviews/results/opus.md) | 8/10 |
-| [GPT-6.2 Sol](demo/reviews/results/gpt.md) | 8/10 |
-| [Kimi K3.1 Pro](demo/reviews/results/kimi.md) | 8/10 |
-| [Gemini 4 Neon](demo/reviews/results/neon.md) | 7/10 |
-| [DeepSeek V4 Pro](demo/reviews/results/deepseek.md) | 7/10 |
-
-> The offline guides give precise counting rules and a copyable JSON example.
->
-> GPT-6.2 Sol, on what works best
-
-> The built-in `guide` subcommand combined with explicit defaults and possible
-> values in `--help` makes core usage and semantics immediately clear.
->
-> Gemini 4 Neon, on what works best
-
-All five raised the same weakness: the program printed a completion script but
-didn't say how to install it. Since those reviews, `completion --help` and the
-script itself give the steps. The [prompt and script](demo/reviews/) are in the repository.
-
 ## Install
 
 You need Blood 0.0.26 and Clang 16 or newer. In a Blood project, run this with
@@ -159,6 +126,26 @@ Dep { name: "clamp", source: .Git { url: "https://github.com/peterldowns/clamp.g
 
 clamp uses `.Env` and `.Stdio` to read arguments and print. It needs `.Fs` for
 `clamp.load_guides`, which reads guide files from disk.
+
+## For people and AI agents
+
+CLIs built with clamp are designed for both people and AI agents. A person gets
+color, tips, and Tab completion. An agent working from a shell can learn the
+program from `--help` and `guide list`, reads plain text when output is piped,
+and gets an exit code of 2 with the valid choices when it passes a bad value.
+
+Five models used the [demo program](demo/main.blood) with no other documentation
+and reviewed how easy it is to figure out. Each ran once. The
+[prompt, script, and full reviews](demo/reviews/) are in the repository.
+
+> The offline guides give precise counting rules and a copyable JSON example.
+>
+> GPT-6.2 Sol, on what works best
+
+> The built-in `guide` subcommand combined with explicit defaults and possible
+> values in `--help` makes core usage and semantics immediately clear.
+>
+> Gemini 4 Neon, on what works best
 
 ## Comparison
 

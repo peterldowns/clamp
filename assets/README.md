@@ -3,8 +3,8 @@
 - `logo.png`: 1200×1200, the steel clamp on a frosted glass tile, with transparent corners
 - `logo-small.png`: the same at 256×256
 
-A `meta/muse-image-2.0` edit of the steel render below, at 2048×2048. ImageMagick then removed the
-grey around the tile.
+A `meta/muse-image-2.0` edit of the steel render below, at 2048×2048, with
+the grey around the tile removed in ImageMagick.
 
 > Premium 3D app icon. A thick rounded-square slab of frosted white glass, milky and translucent with fine frosted grain, bright polished bevelled edges that catch the light and a thin crisp rim highlight. The surgical hemostat from the reference image lies on the front of the glass on its 45 degree diagonal, large, crisp and photoreal in polished steel with dark reflections, casting a soft shadow onto the frosted surface. A soft diffuse blood-red glow is lit inside the glass behind the jaws at the upper right, fading to cool white. Clean, clinical, luminous. The instrument keeps exactly its shape from the reference: one box joint with one round pivot, exactly two white-gripped finger rings at the bottom left, one short stepped ratchet crossbar, closed jaws pointing to the top right with a few tiny glossy blood-red (#d60e14) specks on the tip only. Straight-on front view, tile perfectly square to the camera with evenly rounded corners, centred, filling about 88 percent of the frame. Outside the tile: completely flat uniform mid-grey #808080 background, no shadow, no gradient. No text, no letters, no extra objects. Must read clearly as an app icon at 64 pixels.
 
@@ -14,7 +14,7 @@ grey around the tile.
 - `clamp-red.png`: the same instrument with red grips and a red joint
 
 Both are `meta/muse-image-2.0` edits at 2048×2048: the red version from the original artwork, the steel
-version from the red one. ImageMagick then removed the white background.
+version from the red one. The white background is removed in ImageMagick.
 
 > **Red grips.** The same surgical hemostat in the same 45 degree diagonal pose and framing, as a photoreal 3D octane render on a pure white #ffffff empty background. Polished mirror surgical steel body with cool grey reflections and dark contrast edges; the two finger rings and the box joint coated in glossy blood red (#d60e14). Crisp studio lighting, sharp edges, strong sculpted volume. No shadow on the background, no glow, no floor, no text, no border. Exactly two finger rings, one box joint, one round pivot, one short stepped ratchet crossbar, jaws closed.
 
@@ -22,9 +22,9 @@ version from the red one. ImageMagick then removed the white background.
 
 # Original artwork
 
-The instrument began as a black and red tile, generated with `meta/muse-image-2.0` through Vercel AI Gateway at 2048×2048, in
-two steps. ImageMagick then smoothed the glow falloff, warmed the red, added
-margin and rounded the corners.
+The source for the renders is a black and red tile, generated with `meta/muse-image-2.0` through Vercel AI Gateway at
+2048×2048 with the two prompts below. ImageMagick smooths the glow falloff, warms the red, adds margin and rounds the
+corners.
 
 ## 1. First image (`/v1/images/generations`)
 
