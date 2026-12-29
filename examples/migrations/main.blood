@@ -62,7 +62,7 @@ pub fn main() -> u8 needs { std.sys.Env, std.sys.Fs, std.sys.Stdio } fails { std
 }
 
 pub fn run() -> u8 needs { std.sys.Env, std.sys.Fs, std.sys.Stdio } fails { std.sys.IoError } {
-    clamp.run_with_completion<Invocation>(app(), complete, dispatch)?
+    clamp.run_with_completions<Invocation>(app(), completions, dispatch)?
 }
 
 pub fn app() -> clamp.App {

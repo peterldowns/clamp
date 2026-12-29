@@ -31,8 +31,8 @@ It fills in `0002_teams`, the only migration not on the line yet.
 
 ## What to look at
 
-- [complete.blood](complete.blood) has the function that all four commands share.
-  It reads the rest of the command line to skip IDs already given, and offers
+- [complete.blood](complete.blood) registers one function for the arguments and
+  the `--id` option of all four commands. The function reads the rest of the command line to skip IDs already given, and offers
   nothing after `--all` or for a second ID in `set-checksum`.
 - [settings.blood](settings.blood) finds the directory from `--migrations`,
   `MIGRATIONS_DIR`, or a configuration file, and lists the IDs. Any problem on

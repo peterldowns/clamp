@@ -60,25 +60,32 @@ priv struct ShipGiven { tag: Vec<str>, zones: Vec<str>, force: bool, service: st
 
 priv fn ship_app() -> App { App { name: "sh", version: "1.2.3" } }
 
-/// Repeat what the line holds, so that a test can see what `complete` was told.
-priv fn ship_echo(line: Line) -> Option<Vec<Candidate>> {
-    if line.argument == "count" { return .None }
+/// Everything but `--count` and `--format`.
+priv fn ship_tab(mut tab: Tab, values: |Line| -> Vec<Candidate>) {
+    for name in ["tag", "zones"] { tab.flag("service deploy", name, values) }
+    tab.args("service deploy", values)
+    tab.flag("", "site", values)
+    tab.args("", values)
+}
+
+/// Repeat what the line holds, so that a test can see what a function was told.
+priv fn ship_echo(line: Line) -> Vec<Candidate> {
     let seen = try {
         let shared = line.shared<ShipOptions>()?
         let given = line.args<ShipGiven>()?
         "${line.command}|${line.argument}|${line.prefix}|site=${shared.site ?? ""}|quiet=${shared.quiet}|tag=${std.text.join(given.tag, "+")}|force=${given.force}|service=${given.service}"
     } catch { cli.Usage { message, .. } => "failed: $message" }
-    .Some([Candidate { value: "${line.prefix}$seen" }])
+    [Candidate { value: "${line.prefix}$seen" }]
 }
 
 priv fn seen(line: str) -> str needs { std.sys.Env } {
-    let .Some(found) = complete_line<Ship>(ship_app(), line, ship_echo) else { return "static" }
+    let .Some(found) = complete_line<Ship>(ship_app(), line, |mut tab| { ship_tab(mut tab, ship_echo) }) else { return "static" }
     let values: Vec<str> = []
     for candidate in found { values.push(candidate.value.clone()) }
     std.text.join(values, "\n")
 }
 
-test "complete sees the command, the argument, and what came before" {
+test "a registered function sees the command, the argument, and what came before" {
     provide { std.sys.Env.Test } {
         let lines = [
             ("sh service deploy ", "service deploy|service||site=|quiet=false|tag=|force=false|service="),
@@ -100,17 +107,17 @@ test "complete sees the command, the argument, and what came before" {
         assert seen("sh service deploy ").contains("site=us")
         assert seen("sh -s eu service deploy ").contains("site=eu")
         for line in ["--zones eu,us,a", "--zones=eu,us,a", "--zones eu --zones=us,a"] {
-            let .Some(_) = complete_line<Ship>(ship_app(), "sh service deploy $line", |found| {
+            let .Some(_) = complete_line<Ship>(ship_app(), "sh service deploy $line", |mut tab| { tab.flag("service deploy", "zones", |found| {
                 let given = found.args<ShipGiven>() ?? ShipGiven { tag: [], zones: [], force: false, service: "" }
                 assert found.argument == "zones" && found.prefix == "a"
                 assert std.text.join(given.zones, "+") == "eu+us"
-                .Some([])
-            }) else { std.r#test.fail_msg("not asked about $line"); return }
+                []
+            }) }) else { std.r#test.fail_msg("not asked about $line"); return }
         }
     }
 }
 
-test "complete isn't asked about names, clamp's commands, or lines that can't be read" {
+test "nothing is computed for names, clamp's commands, other arguments, or lines that can't be read" {
     provide { std.sys.Env.Test } {
         for line in [
             "", "sh", "sh service ", "sh service dep", "sh service deploy -", "sh service deploy --ta", "sh service deploy --", "sh service deploy -t",
@@ -127,7 +134,9 @@ test "commands are offered beside the values of a root command" {
         assert seen("sh s").starts_with("service\ns|page|s|")
         assert seen("sh one ").starts_with("|page|")
         assert !seen("sh -- ").contains("completion")
-        let plain = complete_line<FixtureRoot>(ship_app(), "sh ", |_| { .Some([Candidate { value: "one" }]) }) ?? []
+        let plain = complete_line<FixtureRoot>(ship_app(), "sh ", |mut tab| {
+            tab.args("", |_| { [Candidate { value: "one" }] })
+        }) ?? []
         assert plain.len() == 2
         assert plain[0].value == "completion" && plain[1].value == "one"
     }
@@ -162,22 +171,22 @@ test "text quoted for Bash keeps its meaning in every kind of quotes" {
     assert bash_quoted(r#"it's $b"#, .Single) == r#"it'\''s $b"#
 }
 
-priv fn tricky(_: Line) -> Option<Vec<Candidate>> {
-    .Some([
+priv fn tricky(_: Line) -> Vec<Candidate> {
+    [
         Candidate { value: "a:b", description: "one\ttwo\nthree" },
         Candidate { value: "a b" },
         Candidate { value: "bad\nname" },
         Candidate { value: "\u{1b}[31m" },
         Candidate { value: "" },
         Candidate { value: "z" },
-    ])
+    ]
 }
 
 priv fn tab(args: Vec<str>) -> str fails { std.Malformed } {
     provide { std.sys.Env.Test, std.sys.Stdio.Capture } {
         std.sys.Env.Test.push_arg("__complete")
         for arg in args { std.sys.Env.Test.push_arg(arg) }
-        assert run_with_completion<Ship>(ship_app(), tricky, |_| { 99 }) == 0
+        assert run_with_completions<Ship>(ship_app(), |mut tab| { ship_tab(mut tab, tricky) }, |_| { 99 }) == 0
         assert std.sys.Stdio.Capture.stderr_text()? == ""
         std.sys.Stdio.Capture.stdout_text()?
     }
@@ -211,27 +220,78 @@ test "a word that isn't a value gets marked rules, and a script from clamp 0.1 g
     }
 }
 
-priv fn stored_builds(_: Line) -> Option<Vec<Candidate>> needs { std.sys.Fs } {
+priv fn stored_builds(_: Line) -> Vec<Candidate> needs { std.sys.Fs } {
     let builds: Vec<Candidate> = []
     for entry in std.sys.Fs.list("builds") ?? [] { builds.push(Candidate { value: entry.name.clone() }) }
-    .Some(builds)
+    builds
 }
 
-test "complete can use services that a test replaces" {
+test "registered functions can use services that a test replaces" {
     provide { std.sys.Env.Test, std.sys.MemFs } {
-        assert (complete_line<Ship>(ship_app(), "sh service deploy api ", stored_builds) ?? []).is_empty()
+        assert (complete_line<Ship>(ship_app(), "sh service deploy api ", |mut tab| { tab.args("service deploy", stored_builds) }) ?? []).is_empty()
         std.sys.Fs.make_dir_all("builds")?
         std.sys.write_text("builds/b1", "")?
-        let found = complete_line<Ship>(ship_app(), "sh service deploy api ", stored_builds) ?? []
+        let found = complete_line<Ship>(ship_app(), "sh service deploy api ", |mut tab| { tab.args("service deploy", stored_builds) }) ?? []
         assert found.len() == 1 && found[0].value == "b1"
     }
 }
 
-test "run_with_completion still dispatches and reports errors like run" {
+test "run_with_completions still dispatches and reports errors like run" {
     provide { std.sys.Env.Test, std.sys.Stdio.Capture } {
         std.sys.Env.Test.push_arg("home")
-        assert run_with_completion<Ship>(ship_app(), tricky, |_| { 99 }) == 99
+        assert run_with_completions<Ship>(ship_app(), |mut tab| { ship_tab(mut tab, tricky) }, |_| { 99 }) == 99
         std.sys.Env.Test.push_arg("--bogus")
-        assert run_with_completion<Ship>(ship_app(), tricky, |_| { 99 }) == 2
+        assert run_with_completions<Ship>(ship_app(), |mut tab| { ship_tab(mut tab, tricky) }, |_| { 99 }) == 2
     }
+}
+
+priv fn named(line: str, completions: |mut Tab| -> ()) -> str needs { std.sys.Env } {
+    let .Some(found) = complete_line<Ship>(ship_app(), line, completions) else { return "static" }
+    let values: Vec<str> = []
+    for candidate in found { values.push(candidate.value.clone()) }
+    std.text.join(values, " ")
+}
+
+priv fn tags(mut tab: Tab) { tab.flag("service deploy", "tag", |_| { [Candidate { value: "t1" }] }) }
+
+test "a function registered for one option leaves every other argument alone" {
+    provide { std.sys.Env.Test } {
+        assert named("sh service deploy --tag ", tags) == "t1"
+        for line in ["sh service deploy ", "sh service deploy --format ", "sh service deploy --site ", "sh ", "sh --site "] {
+            std.r#test.assert_eq_str(line, named(line, tags), "static")
+        }
+        assert named("sh service deploy --untagged --tag ", tags) == ""
+        assert named("sh service deploy --untagged --tag ", |mut tab| { tab.args("service deploy", tricky) }) == "static"
+    }
+}
+
+priv fn both(mut tab: Tab) {
+    tab.args("service up", |line| { [Candidate { value: line.argument.clone() }] })
+    tab.args("", |_| { [Candidate { value: "page" }] })
+    tab.flag("", "s", |line| { [Candidate { value: "site-of-${line.command.replace(" ", "-")}" }] })
+    tab.args("service deploy", |_| { [Candidate { value: "second" }] })
+}
+
+test "each command gets its own function, and only that one runs" {
+    provide { std.sys.Env.Test } {
+        assert named("sh service deploy ", both) == "service"
+        assert named("sh service deploy api ", both) == "build"
+        assert named("sh service deploy -- api ", both) == "build"
+        assert named("sh service deploy --tag ", both) == "static"
+        assert named("sh -- ", both) == "page"
+        assert named("sh service deploy --site ", both) == "site-of-service-deploy"
+        assert named("sh --site ", both) == "site-of-"
+    }
+}
+
+test "stale completions name each command and option that doesn't exist" {
+    let stale = stale_completions<Ship>(ship_app(), |mut tab| {
+        for name in ["tag", "t", "ztag", "build"] { tab.flag("service deploy", name, |_| { [] }) }
+        tab.args("service ship", |_| { [] })
+        tab.flag("service ship", "tag", |_| { [] })
+        for name in ["site", "tag"] { tab.flag("", name, |_| { [] }) }
+        tab.args("", |_| { [] })
+    })
+    std.r#test.assert_eq_str("stale", std.text.join(stale, "\n"),
+        "no option 'ztag' in 'service deploy'\nno option 'build' in 'service deploy'\nno command 'service ship'\nno command 'service ship'\nno option 'tag' for the program itself")
 }

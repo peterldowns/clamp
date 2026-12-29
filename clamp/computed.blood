@@ -6,7 +6,7 @@ pub struct Candidate {
     description: str = "",
 }
 
-/// A command line up to the cursor, as the function given to `run_with_completion` sees it.
+/// A command line up to the cursor, as a function that computes values sees it.
 pub struct Line {
     /// The command typed so far, with spaces between names, such as `"group show"`. Aliases are
     /// replaced by the command's own name. Empty at the root.
@@ -31,39 +31,130 @@ pub fn Line.shared<S: cli.Command>(line: Line) -> S fails { cli.Usage } {
     cli.Command.decode<S>(line.matches, cli.ROOT_CMD)?
 }
 
+/// One press of Tab. Register functions that compute values for the arguments that need them.
+pub struct Tab {
+    priv tree: cli.Spec,
+    priv cursor: AtCursor,
+    priv found: Option<Vec<Candidate>>,
+    priv unknown: Vec<str>,
+}
+
+/// Complete the positional arguments of `command` with `values`, like cobra's `ValidArgsFunction`.
+///
+/// `command` is a path such as `"group show"`, or `""` for the program itself. `values` runs only
+/// when the cursor is on one of those arguments, and its answer is exactly what Tab offers. Every
+/// argument without a function keeps the completion that its type and its `complete` attribute
+/// give it. If two functions are registered for the same argument, the first one counts.
+pub fn Tab.args(mut tab: Tab, command: str, values: |Line| -> Vec<Candidate>) {
+    let .Some(id) = find_command(tab.tree, command) else {
+        tab.unknown.push("no command '$command'")
+        return
+    }
+    if tab.found.is_some() { return }
+    let cursor = match tab.cursor {
+        AtCursor.Value(typed) => typed.at,
+        AtCursor.Refused(at) => at,
+        AtCursor.Other => return,
+    }
+    if cursor.operand && (cursor.command == id || is_action_of(tab.tree, cursor.command, id)) {
+        tab.answer(values)
+    }
+}
+
+/// Complete the value of an option of `command` with `values`, like cobra's
+/// `RegisterFlagCompletionFunc`. `name` is the option as a user types it, without the dashes, such
+/// as `"id"`. An option shared by every command belongs to the command `""`. The rules in
+/// [[clamp.Tab.args]] apply here too.
+pub fn Tab.flag(mut tab: Tab, command: str, name: str, values: |Line| -> Vec<Candidate>) {
+    let .Some(id) = find_command(tab.tree, command) else {
+        tab.unknown.push("no command '$command'")
+        return
+    }
+    let .Some(option) = named_option(tab.tree, id, name) else {
+        let place = if command.is_empty() { "for the program itself" } else { "in '$command'" }
+        tab.unknown.push("no option '$name' $place")
+        return
+    }
+    if tab.found.is_some() { return }
+    let cursor = match tab.cursor {
+        AtCursor.Value(typed) => typed.at,
+        AtCursor.Refused(at) => at,
+        AtCursor.Other => return,
+    }
+    if cursor.argument == option { tab.answer(values) }
+}
+
+priv fn Tab.answer(mut tab: Tab, values: |Line| -> Vec<Candidate>) {
+    tab.found = .Some(match tab.cursor {
+        AtCursor.Value(typed) => values(typed.line),
+        _ => [],
+    })
+}
+
+/// Whether `action` is the `root: true` command that runs when `command` is named alone.
+priv fn is_action_of(tree: cli.Spec, action: cli.CmdId, command: cli.CmdId) -> bool {
+    if action == command || !tree.command_name(action).is_empty() { return false }
+    let copy = tree.clone()
+    cli.default_sub(mut copy, command, "") == action
+}
+
+/// The option called `name` on `command`, or on the `root: true` command that runs in its place.
+priv fn named_option(tree: cli.Spec, command: cli.CmdId, name: str) -> Option<cli.ArgId> {
+    let spelling = if std.text.char_count(name) == 1 { "-$name" } else { "--$name" }
+    if tree.find_option(command, spelling) is .Some(id) { return .Some(id) }
+    // This finds the command's default action. A command without one gets an empty one, in the copy.
+    let copy = tree.clone()
+    let action = cli.default_sub(mut copy, command, "")
+    copy.find_option(action, spelling)
+}
+
 /// `run`, plus values that your own code computes when someone presses Tab.
 ///
-/// `complete` is asked about each value being typed. Return `.Some(candidates)` to offer exactly
-/// those, or `.None` to leave the value to its type and its `complete` attribute. It runs instead
-/// of `dispatch`. If it prints to standard output, that Tab offers no computed values.
+/// `completions` registers functions with [[clamp.Tab.args]] and [[clamp.Tab.flag]]. It runs instead of
+/// `dispatch`. If it prints to standard output, that Tab offers no computed values.
 @inline
-pub fn run_with_completion<T: cli.Command>(app: App, complete: |Line| -> Option<Vec<Candidate>>, dispatch: |T| -> u8 fails E) -> u8
+pub fn run_with_completions<T: cli.Command>(app: App, completions: |mut Tab| -> (), dispatch: |T| -> u8 fails E) -> u8
     needs { std.sys.Env, std.sys.Stdio } fails E {
-    if tab_request() is .Some(tab) {
-        match at_cursor(app, full_tree<T>(app), tab.words) {
-            AtCursor.Value(typed) => if complete(typed.line) is .Some(candidates) {
-                return write_output(render_values(tab, typed.option, offered(typed, candidates, tab.shell is .Bash)))
-            },
-            AtCursor.Refused => return write_output(render_values(tab, "", [])),
-            AtCursor.Other => (),
+    if tab_request() is .Some(request) {
+        let tab = pressed(app, full_tree<T>(app), request.words)
+        completions(mut tab)
+        if tab.found is .Some(candidates) {
+            return write_output(match tab.cursor {
+                AtCursor.Value(typed) => render_values(request, typed.option, offered(typed, candidates, request.shell is .Bash)),
+                _ => render_values(request, "", []),
+            })
         }
     }
     run<T>(app, dispatch)?
 }
 
 /// What Tab would offer at the end of `line`, for tests. `line` starts with the program's name, as
-/// in `"ship deploy bu"`. `.None` means `complete` left the value to its `complete` attribute.
+/// in `"ship deploy bu"`. `.None` means that no function is registered for
+/// what the last word fills.
 @inline
-pub fn complete_line<T: cli.Command>(app: App, line: str, complete: |Line| -> Option<Vec<Candidate>>) -> Option<Vec<Candidate>>
+pub fn complete_line<T: cli.Command>(app: App, line: str, completions: |mut Tab| -> ()) -> Option<Vec<Candidate>>
     needs { std.sys.Env } {
-    match at_cursor(app, full_tree<T>(app), split_typed(line, "", .Bash)) {
-        AtCursor.Value(typed) => {
-            let .Some(candidates) = complete(typed.line) else { return .None }
-            .Some(offered(typed, candidates, true))
-        },
-        AtCursor.Refused => .Some([]),
-        AtCursor.Other => .None,
+    let tab = pressed(app, full_tree<T>(app), split_typed(line, "", .Bash))
+    completions(mut tab)
+    let .Some(candidates) = tab.found else { return .None }
+    match tab.cursor {
+        AtCursor.Value(typed) => .Some(offered(typed, candidates, true)),
+        _ => .Some([]),
     }
+}
+
+/// List each command and option named in `completions` that the program doesn't have, for a test
+/// to compare with an empty list. The registered functions don't run.
+@inline
+pub fn stale_completions<T: cli.Command>(app: App, completions: |mut Tab| -> ()) -> Vec<str> {
+    let tab = Tab { tree: full_tree<T>(app), cursor: .Other, found: .None, unknown: [] }
+    completions(mut tab)
+    tab.unknown.clone()
+}
+
+priv fn pressed(app: App, move tree: cli.Spec, words: TypedWords) -> Tab needs { std.sys.Env } {
+    let cursor = at_cursor(app, tree, words)
+    Tab { tree, cursor, found: .None, unknown: [] }
 }
 
 priv fn full_tree<T: cli.Command>(app: App) -> cli.Spec {
@@ -95,14 +186,24 @@ priv fn tab_request() -> Option<TabRequest> needs { std.sys.Env } {
 priv enum AtCursor {
     Value(TypedValue),
     /// A value that conflicts with something already on the line, so no candidate would work.
-    Refused,
+    Refused(Cursor),
     /// A command, the name of an option, a word for one of clamp's own commands, or part of a line
     /// that the program can't read. The rules handle these.
     Other,
 }
 
+/// Where the word under the cursor belongs.
+@derive(Copy)
+priv struct Cursor {
+    command: cli.CmdId,
+    argument: cli.ArgId,
+    /// Whether it is a positional argument.
+    operand: bool,
+}
+
 priv struct TypedValue {
     line: Line,
+    at: Cursor,
     /// The part of the word before the value, such as `--id=`.
     option: str,
     /// Commands that could stand here instead of the value.
@@ -122,15 +223,18 @@ priv fn at_cursor(app: App, tree: cli.Spec, words: TypedWords) -> AtCursor needs
     marked.push("${words.current}$CURSOR")
     let probe = try { match_unfinished(tree, marked)? } catch {
         // Conflicts are checked last, once every word has been read.
-        cli.Usage { kind: cli.UsageKind.Error { err: cli.ParseError.Conflict { .. } }, .. } => return .Refused,
+        cli.Usage { kind: cli.UsageKind.Error { err: cli.ParseError.Conflict { .. } }, .. } => return refused_at(tree, before, marked[marked.len() - 1]),
         cli.Usage { .. } => return .Other,
     }
-    let .Some((argument, prefix)) = cursor_argument(probe) else { return .Other }
+    let .Some((command, id, prefix)) = cursor_argument(probe) else { return .Other }
     if !words.current.ends_with(prefix) { return .Other }
     let option = words.current[0..words.current.len() - prefix.len()].clone()
     // `-i` alone is still the option's name. `-i0` and `--id=` have reached the value.
     if prefix.is_empty() && option.starts_with("-") && !option.contains("=") { return .Other }
 
+    let operand = option.is_empty() && is_operand(tree, before, marked[marked.len() - 1], id)
+    let at = Cursor { command, argument: id, operand }
+    let argument = tree.field(id).to_owned()
     if finished_part(option) is .Some(part) { before.push(part) }
     let matches = try {
         let read = match_unfinished(tree, before)?
@@ -156,12 +260,32 @@ priv fn at_cursor(app: App, tree: cli.Spec, words: TypedWords) -> AtCursor needs
         if !name.is_empty() { path.push(name.to_owned()) }
     }
     if path.len() > 0 && is_builtin(app, path[0]) { return .Other }
-    let commands = if option.is_empty() { commands_after(app, tree, parent, command_id, before) } else { [] }
+    let commands = if operand { commands_after(app, tree, parent, command_id, before) } else { [] }
     .Value(TypedValue {
         line: Line { command: std.text.join(path, " "), argument, prefix, matches, command_id },
+        at,
         option,
         commands,
     })
+}
+
+/// std.cli reports a conflict without saying which argument the cursor's word fills. Leave out an
+/// earlier option, or an option and its value, until the rest of the line can be read.
+priv fn refused_at(tree: cli.Spec, before: Vec<str>, cursor: str) -> AtCursor needs { std.sys.Env } {
+    for count in [1u64, 2u64] {
+        for at in 0..before.len() {
+            if at + count > before.len() || !before[at].starts_with("-") { continue }
+            let rest = before[0..at].to_vec()
+            for word in before[at + count..] { rest.push(word.clone()) }
+            let line = rest.clone()
+            line.push(cursor.clone())
+            let probe = try { match_unfinished(tree, line)? } catch { cli.Usage { .. } => continue }
+            if cursor_argument(probe) is .Some((command, argument, _)) {
+                return .Refused(Cursor { command, argument, operand: is_operand(tree, rest, cursor, argument) })
+            }
+        }
+    }
+    .Other
 }
 
 /// Match a line that may stop anywhere. std.cli lets an `early_exit` flag stand in for whatever is
@@ -190,13 +314,24 @@ priv layer TypedArgs(args: Vec<str>): std.sys.Env needs { std.sys.Env } {
     ..
 }
 
-/// The field that ends at the cursor, and what is typed of its value.
-priv fn cursor_argument(matches: cli.Matches) -> Option<(str, str)> {
+/// Whether the cursor's word is a positional argument. Only those can follow `--`, so the word must
+/// fill the same argument there.
+priv fn is_operand(tree: cli.Spec, before: Vec<str>, cursor: str, argument: cli.ArgId) -> bool needs { std.sys.Env } {
+    let line = before.clone()
+    if !line.contains("--") { line.push("--") }
+    line.push(cursor.clone())
+    let probe = try { match_unfinished(tree, line)? } catch { cli.Usage { .. } => return false }
+    if cursor_argument(probe) is .Some((_, id, _)) { id == argument } else { false }
+}
+
+/// The argument that ends at the cursor, its command, and what is typed of its value.
+priv fn cursor_argument(matches: cli.Matches) -> Option<(cli.CmdId, cli.ArgId, str)> {
     let command = cli.ROOT_CMD
     loop {
         for arg in matches.spec.args {
+            let .Some(id) = matches.spec.find_arg(command, arg.field) else { continue }
             for text in cli.texts(matches, command, arg.field) {
-                if text.ends_with(CURSOR) { return .Some((arg.field.clone(), text[0..text.len() - CURSOR.len()].clone())) }
+                if text.ends_with(CURSOR) { return .Some((command, id, text[0..text.len() - CURSOR.len()].clone())) }
             }
         }
         let next = cli.chosen(matches, command)

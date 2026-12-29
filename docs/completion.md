@@ -90,40 +90,50 @@ PowerShell and other shells aren't supported.
 ## Compute values in your code
 
 Some values are only known when someone presses Tab, such as the builds in a
-directory. Pass a function that finds them to `clamp.run_with_completion`, which
-otherwise works like `clamp.run`:
+directory. Write a function that finds them, and register it for a command's
+arguments or for one of its options:
 
 ```blood
 pub fn run() -> u8 needs { std.sys.Env, std.sys.Fs, std.sys.Stdio } {
-    clamp.run_with_completion<Invocation>(app(), complete, dispatch)
+    clamp.run_with_completions<Invocation>(app(), completions, dispatch)
 }
 
-priv fn complete(line: clamp.Line) -> Option<Vec<clamp.Candidate>> needs { std.sys.Fs } {
-    match line.argument {
-        "build" => .Some(builds(line) ?? []),
-        _ => .None,
-    }
+priv fn completions(mut tab: clamp.Tab) needs { std.sys.Fs } {
+    tab.args("deploy", builds)
+    tab.flag("logs show", "build", builds)
 }
 
 /// Offer the builds in the `--store` directory.
-priv fn builds(line: clamp.Line) -> Vec<clamp.Candidate>
-    needs { std.sys.Fs } fails { cli.Usage, std.sys.IoError } {
-    let options = line.shared<Options>()?
+priv fn builds(line: clamp.Line) -> Vec<clamp.Candidate> needs { std.sys.Fs } {
+    let options = line.shared<Options>() ?? Options { store: "." }
     let found: Vec<clamp.Candidate> = []
-    for entry in std.sys.Fs.list(options.store)? {
+    for entry in std.sys.Fs.list(options.store) ?? [] {
         found.push(clamp.Candidate { value: entry.name.clone(), description: "in ${options.store}" })
     }
     found
 }
 ```
 
-clamp calls the function for each value being typed, whether by position or after
-an option. Return `.Some` to offer exactly those candidates. Return `.None` to
-leave the value to its type and its `complete` attribute. The function can't fail,
-so decide what an error means. Here `?? []` offers nothing.
+`run_with_completions` otherwise works like `clamp.run`. The two calls match
+cobra's:
+
+| clamp | cobra |
+| --- | --- |
+| `tab.args("deploy", builds)` | `deploy.ValidArgsFunction = builds` |
+| `tab.flag("deploy", "build", builds)` | `deploy.RegisterFlagCompletionFunc("build", builds)` |
+
+- Name a nested command by its path, as in `"logs show"`. Use `""` for the
+  [options shared by every command](commands.md#options-for-every-command).
+- Name an option as a user types it, without the dashes.
+- A function's answer is exactly what Tab offers. Everything else keeps the
+  completion that its type and its `complete` attribute give it.
+- One function can serve several commands. A function can't fail, so decide what
+  an error means. Here `?? []` offers nothing.
 
 Set `complete: "none"` on the arguments you compute. The attribute applies when
-the function isn't asked, such as after an option that the program doesn't have.
+no function is asked, such as after an option that the program doesn't have.
+
+A test can [catch names that a rename left behind](testing.md#check-computed-values).
 
 `clamp.Line` describes the command line up to the cursor:
 
@@ -151,8 +161,8 @@ pub struct Invocation {
 }
 ```
 
-The [migrations example](../examples/migrations/complete.blood) shares one
-function between four commands. It skips values already on the line and finds its
+The [migrations example](../examples/migrations/complete.blood) registers one
+function for four commands. It skips values already on the line and finds its
 directory from an option, the environment, or a configuration file.
 [Testing](testing.md#check-computed-values) shows how to test such a function.
 
@@ -169,7 +179,7 @@ directory from an option, the environment, or a configuration file.
   stay as text.
 - Zsh and Fish show descriptions. Bash shows only the values.
 - The shell adds a space after a completed value.
-- A value that `conflicts` with the rest of the line gets no candidates.
+- A computed value that `conflicts` with the rest of the line gets no candidates.
 - An option with `require` gets computed values only once the option it requires
   is on the line. Until then, the rest of that line doesn't get them either. An
   option that takes two values at once never does.

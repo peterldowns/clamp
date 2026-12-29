@@ -1,30 +1,41 @@
 namespace migrations
 
-/// Offer migration IDs wherever a command takes one. All four commands share this function.
-pub fn complete(line: clamp.Line) -> Option<Vec<clamp.Candidate>> needs { std.sys.Fs } {
-    match line.argument {
-        "ids" | "id" | "target" | "new_checksum" => .Some(remaining_ids(line) ?? []),
-        _ => .None,
+/// Say which arguments take a migration ID.
+pub fn completions(mut tab: clamp.Tab) needs { std.sys.Fs } {
+    for command in ["ops mark-applied", "ops mark-unapplied", "ops set-checksum", "ops recalculate-checksum"] {
+        tab.args(command, complete_ids)
+        tab.flag(command, "id", complete_ids)
     }
 }
 
-/// The IDs that the command line doesn't have yet.
-priv fn remaining_ids(line: clamp.Line) -> Vec<clamp.Candidate>
-    needs { std.sys.Fs } fails { cli.Usage, ConfigError, std.sys.IoError, std.Malformed } {
-    let given: Vec<str> = []
-    if line.command == "ops set-checksum" {
-        let args = line.args<SetChecksum>()?
-        if args.target.is_some() || args.id.is_some() { return [] }
-    } else {
-        let args = line.args<Selection>()?
-        if args.all { return [] }
-        given = args.ids.clone()
-        for id in args.id { given.push(id.clone()) }
-    }
-    let .Some(dir) = migrations_dir(line.shared<Options>()?)? else { return [] }
+/// Offer the IDs that the command line doesn't have yet. Any problem means no candidates.
+priv fn complete_ids(line: clamp.Line) -> Vec<clamp.Candidate> needs { std.sys.Fs } {
+    let ids = if line.command == "ops set-checksum" { first_id(line) ?? [] } else { remaining_ids(line) ?? [] }
     let found: Vec<clamp.Candidate> = []
-    for id in migration_ids(dir)? {
-        if !given.contains(id) { found.push(clamp.Candidate { value: id.clone() }) }
-    }
+    for id in ids { found.push(clamp.Candidate { value: id.clone() }) }
     found
+}
+
+priv fn remaining_ids(line: clamp.Line) -> Vec<str>
+    needs { std.sys.Fs } fails { cli.Usage, ConfigError, std.sys.IoError, std.Malformed } {
+    let args = line.args<Selection>()?
+    if args.all { return [] }
+    let ids: Vec<str> = []
+    for id in all_ids(line)? {
+        if !args.ids.contains(id) && !args.id.contains(id) { ids.push(id.clone()) }
+    }
+    ids
+}
+
+/// `set-checksum` takes one ID, so offer them until the command line has one.
+priv fn first_id(line: clamp.Line) -> Vec<str>
+    needs { std.sys.Fs } fails { cli.Usage, ConfigError, std.sys.IoError, std.Malformed } {
+    let args = line.args<SetChecksum>()?
+    if args.target.is_some() || args.id.is_some() { [] } else { all_ids(line)? }
+}
+
+priv fn all_ids(line: clamp.Line) -> Vec<str>
+    needs { std.sys.Fs } fails { cli.Usage, ConfigError, std.sys.IoError, std.Malformed } {
+    let .Some(dir) = migrations_dir(line.shared<Options>()?)? else { return [] }
+    migration_ids(dir)?
 }

@@ -66,7 +66,7 @@ doesn't read the text of `invocation`.
 ## Check computed values
 
 `clamp.complete_line` returns what Tab would offer at the end of a command line,
-using the function you give [`clamp.run_with_completion`](completion.md#compute-values-in-your-code).
+using the functions you [register](completion.md#compute-values-in-your-code).
 End the line with a space to complete a new word:
 
 ```blood
@@ -74,15 +74,27 @@ test "deploy offers the builds in the store" {
     provide { std.sys.Env.Test, std.sys.MemFs } {
         std.sys.Fs.make_dir_all("store")?
         std.sys.write_text("store/build-42", "")?
-        let found = clamp.complete_line<Invocation>(app(), "ship --store store deploy ", complete) ?? []
+        let found = clamp.complete_line<Invocation>(app(), "ship --store store deploy ", completions) ?? []
         assert found.len() == 1
         assert found[0].value == "build-42"
     }
 }
 ```
 
-It returns `.None` when your function does, and when the last word isn't a value,
-such as a command or the name of an option.
+It returns `.None` when no function is registered for the last word, such as a
+command or the name of an option.
+
+Commands and options are registered by name, so the compiler can't tell when a
+rename leaves one behind. `clamp.stale_completions` lists the names that your
+program doesn't have:
+
+```blood
+test "completions name real commands and options" {
+    provide { std.sys.MemFs } {
+        assert clamp.stale_completions<Invocation>(app(), completions).is_empty()
+    }
+}
+```
 
 ## More examples
 
