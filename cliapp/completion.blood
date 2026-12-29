@@ -13,11 +13,17 @@ priv struct CompletionArgs {
     shell: CompletionShell,
 }
 
-priv fn live_completion(move spec: cli.Spec, shell: cli.Shell) -> str {
-    if spec.find_child(cli.ROOT_CMD, "completion") is .None {
+priv fn completion_spec(app: App, move spec: cli.Spec) -> cli.Spec {
+    if spec.find_child(cli.ROOT_CMD, "completion") is .Some(command) {
+        if !app.show_completion { cli.hide(mut spec, command) }
+    } else if app.show_completion {
         let command = cli.sub(mut spec, cli.ROOT_CMD, "completion", "Generate a shell completion script.")
         cli.Command.spec<CompletionArgs>(mut spec, command)
     }
+    spec
+}
+
+priv fn live_completion(spec: cli.Spec, shell: cli.Shell) -> str {
     let rules = cli.complete(spec, shell)
     if shell is cli.Shell.Zsh {
         return "$ZSH_RULES_START$rules$ZSH_RULES_END"

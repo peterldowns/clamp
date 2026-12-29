@@ -296,3 +296,29 @@ test "completion help and invalid requests stay off the dispatch path" {
         assert invalid_query.err == ""
     }
 }
+
+test "completion visibility affects discovery and preserves direct invocation" {
+    provide { std.sys.Env.Test, std.sys.Stdio.Capture } {
+        let app = fixture_app()
+        app.show_completion = false
+        let hidden = invoke<FixtureCommand>(app, ["help"], fixture_dispatch)?
+        let visible = fixture(["help"])?
+        assert visible.out.contains("Generate a shell completion script.")
+        assert !hidden.out.contains("completion")
+        assert invoke<FixtureCommand>(app, ["--help"], fixture_dispatch)?.out == hidden.out
+
+        let visible_rules = fixture(["__complete", "zsh"])?
+        let hidden_rules = invoke<FixtureCommand>(app, ["__complete", "zsh"], fixture_dispatch)?
+        assert visible_rules.out.contains("completion:Generate a shell completion script.")
+        assert !hidden_rules.out.contains("completion:Generate a shell completion script.")
+        assert hidden_rules.out.contains("group")
+
+        let script = fixture(["completion", "zsh"])?
+        let direct = invoke<FixtureCommand>(app, ["completion", "zsh"], fixture_dispatch)?
+        assert direct.code == 0
+        assert direct.err == ""
+        assert direct.out == script.out
+        assert invoke<FixtureCommand>(app, ["--completions", "zsh"], fixture_dispatch)?.out == script.out
+        assert invoke<FixtureCommand>(app, ["help", "completion"], fixture_dispatch)?.code == 0
+    }
+}

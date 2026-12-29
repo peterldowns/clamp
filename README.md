@@ -66,6 +66,8 @@ The installed script queries the running executable through `__complete` on
 each Tab. It loads the current shell rules from Blood's command tree, flags,
 and declared values. A rebuilt binary can add commands without replacing the
 installed script. `--completions <shell>` also generates this script.
+Set `show_completion: false` in `cliapp.App` to hide the command from root
+help and shell suggestions. Users can still invoke it directly.
 Application-specific completion callbacks, such as pgmigrate's migration ID
 lookup, are outside this API.
 
