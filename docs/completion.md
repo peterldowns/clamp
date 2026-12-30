@@ -182,8 +182,8 @@ pub struct Invocation {
 ```
 
 The [migrations example](../examples/migrations/ops.blood) keeps each command's
-arguments, action and completion together. It skips values already on the line and finds its
-directory from an option, the environment, or a configuration file.
+arguments, action, and completion together. It skips values already on the line
+and finds its directory from an option, the environment, or a configuration file.
 [Testing](testing.md#check-computed-values) shows how to test such a function.
 
 ### What to expect

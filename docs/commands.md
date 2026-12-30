@@ -212,8 +212,9 @@ misspelled subcommand as that argument, so it gets no tip either.
 ## Reserved words
 
 clamp handles `help` and `completion`, and `guide` when the app has guides. They
-work like your own top-level commands, so [options for every
-command](#options-for-every-command) can come before them. In a program with no subcommands, clamp handles them only
-as the first word. `__complete` is always reserved as the first word. To pass one of these words as an argument, put `--`
-before it, as in `textsize -- help`. Don't use them as names for your own
-top-level commands.
+work like your own top-level commands, so
+[options for every command](#options-for-every-command) can come before them. In
+a program with no subcommands, clamp handles them only as the first word.
+`__complete` is always reserved as the first word. To pass one of these words as
+an argument, put `--` before it, as in `textsize -- help`. Don't use them as
+names for your own top-level commands.

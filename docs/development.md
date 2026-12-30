@@ -30,10 +30,12 @@ blood test
 
 These cover every package in the workspace. The completion tests run the
 generated scripts in Bash, Zsh, and Fish, and skip any shell that isn't on your
-`PATH`.
+`PATH`. `mise.toml` pins a version of Fish for them. If your shell doesn't
+activate mise, run `mise exec -- blood test` to include it.
 
 ```sh
 mise trust
+mise install
 mise run build
 mise run test
 ```
