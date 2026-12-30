@@ -244,7 +244,8 @@ function __clamp_@IDENT@
     end
     test "$rules[1]" = '# clamp rules'; or return
     set -e rules[1]
-    printf '%s\n' $rules | command fish --no-config -c '
+    set -l fish (status fish-path)
+    printf '%s\n' $rules | $fish --no-config -c '
         set -g fish_complete_path
         source
         complete -C "$argv[1]"

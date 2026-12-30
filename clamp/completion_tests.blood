@@ -261,6 +261,8 @@ if probe 0 --h automenu-unambiguous; then exit 1; fi
 "#
 
 priv const FISH_PROBE: str = r#"set -g fish_complete_path
+# The script must not need `fish` itself on PATH.
+set -gx PATH /usr/bin /bin
 source ./bootstrap
 function probe
     set -l candidates (complete -C "$argv[1]" | string split -f 1 \t)

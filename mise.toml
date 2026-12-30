@@ -2,6 +2,10 @@
 _.path = ['./examples/textsize/bin']
 REPO_ROOT = "{{config_root}}"
 
+# The completion tests also run in Fish.
+[tools]
+"aqua:fish-shell/fish-shell" = "4.10.0"
+
 [tasks.build]
 description = "Build the textsize example"
 run = "sh examples/textsize/scripts/build.sh"
