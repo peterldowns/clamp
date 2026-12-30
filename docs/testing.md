@@ -74,7 +74,7 @@ test "deploy offers the builds in the store" {
     provide { std.sys.Env.Test, std.sys.MemFs } {
         std.sys.Fs.make_dir_all("store")?
         std.sys.write_text("store/build-42", "")?
-        let found = clamp.complete_line<Invocation>(app(), "ship --store store deploy ", completions) ?? []
+        let found = clamp.complete_line<Invocation>(app(), "ship --store store deploy ", complete) ?? []
         assert found.len() == 1
         assert found[0].value == "build-42"
     }
@@ -91,7 +91,7 @@ program doesn't have:
 ```blood
 test "completions name real commands and options" {
     provide { std.sys.MemFs } {
-        assert clamp.stale_completions<Invocation>(app(), completions).is_empty()
+        assert clamp.stale_completions<Invocation>(app(), complete).is_empty()
     }
 }
 ```

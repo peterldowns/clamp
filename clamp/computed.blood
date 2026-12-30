@@ -31,47 +31,60 @@ pub fn Line.shared<S: cli.Command>(line: Line) -> S fails { cli.Usage } {
     cli.Command.decode<S>(line.matches, cli.ROOT_CMD)?
 }
 
-/// One press of Tab. Register functions that compute values for the arguments that need them.
+/// One press of Tab, seen from one command. Register functions that compute values for the
+/// command's arguments, and pass its subcommands on to their own functions.
 pub struct Tab {
     priv tree: cli.Spec,
     priv cursor: AtCursor,
     priv found: Option<Vec<Candidate>>,
     priv unknown: Vec<str>,
+    /// The command that `args` and `flag` refer to, and its path. The program itself at first.
+    priv at: cli.CmdId = cli.ROOT_CMD,
+    priv path: str = "",
 }
 
-/// Complete the positional arguments of `command` with `values`, like cobra's `ValidArgsFunction`.
-///
-/// `command` is a path such as `"group show"`, or `""` for the program itself. `values` runs only
-/// when the cursor is on one of those arguments, and its answer is exactly what Tab offers. Every
-/// argument without a function keeps the completion that its type and its `complete` attribute
-/// give it. If two functions are registered for the same argument, the first one counts.
-pub fn Tab.args(mut tab: Tab, command: str, values: |Line| -> Vec<Candidate>) {
-    let .Some(id) = find_command(tab.tree, command) else {
-        tab.unknown.push("no command '$command'")
+/// Let `complete` register the functions of the subcommand called `name`. In there, `tab` refers to
+/// that subcommand, so the code for a command can sit beside its struct and doesn't depend on where
+/// the command is used.
+pub fn Tab.command(mut tab: Tab, name: str, complete: |mut Tab| -> ()) {
+    let path = if tab.path.is_empty() { name.clone() } else { "${tab.path} $name" }
+    let .Some(id) = find_command(tab.tree, path) else {
+        tab.unknown.push("no command '$path'")
         return
     }
+    let (parent, parent_path) = (tab.at, tab.path.clone())
+    tab.at = id
+    tab.path = path
+    complete(mut tab)
+    tab.at = parent
+    tab.path = parent_path
+}
+
+/// Complete this command's positional arguments with `values`, like cobra's `ValidArgsFunction`.
+///
+/// `values` runs only when the cursor is on one of those arguments, and its answer is exactly what
+/// Tab offers. Every argument without a function keeps the completion that its type and its
+/// `complete` attribute give it. If two functions are registered for the same argument, the first
+/// one counts.
+pub fn Tab.args(mut tab: Tab, values: |Line| -> Vec<Candidate>) {
     if tab.found.is_some() { return }
     let cursor = match tab.cursor {
         AtCursor.Value(typed) => typed.at,
         AtCursor.Refused(at) => at,
         AtCursor.Other => return,
     }
-    if cursor.operand && (cursor.command == id || is_action_of(tab.tree, cursor.command, id)) {
+    if cursor.operand && (cursor.command == tab.at || is_action_of(tab.tree, cursor.command, tab.at)) {
         tab.answer(values)
     }
 }
 
-/// Complete the value of an option of `command` with `values`, like cobra's
+/// Complete the value of one of this command's options with `values`, like cobra's
 /// `RegisterFlagCompletionFunc`. `name` is the option as a user types it, without the dashes, such
-/// as `"id"`. An option shared by every command belongs to the command `""`. The rules in
-/// [[clamp.Tab.args]] apply here too.
-pub fn Tab.flag(mut tab: Tab, command: str, name: str, values: |Line| -> Vec<Candidate>) {
-    let .Some(id) = find_command(tab.tree, command) else {
-        tab.unknown.push("no command '$command'")
-        return
-    }
-    let .Some(option) = named_option(tab.tree, id, name) else {
-        let place = if command.is_empty() { "for the program itself" } else { "in '$command'" }
+/// as `"id"`. The options shared by every command belong to the program itself, outside every
+/// [[clamp.Tab.command]]. The rules in [[clamp.Tab.args]] apply here too.
+pub fn Tab.flag(mut tab: Tab, name: str, values: |Line| -> Vec<Candidate>) {
+    let .Some(option) = named_option(tab.tree, tab.at, name) else {
+        let place = if tab.path.is_empty() { "for the program itself" } else { "in '${tab.path}'" }
         tab.unknown.push("no option '$name' $place")
         return
     }
@@ -110,8 +123,9 @@ priv fn named_option(tree: cli.Spec, command: cli.CmdId, name: str) -> Option<cl
 
 /// `run`, plus values that your own code computes when someone presses Tab.
 ///
-/// `completions` registers functions with [[clamp.Tab.args]] and [[clamp.Tab.flag]]. It runs instead of
-/// `dispatch`. If it prints to standard output, that Tab offers no computed values.
+/// `completions` registers functions with [[clamp.Tab.args]] and [[clamp.Tab.flag]], and reaches
+/// subcommands with [[clamp.Tab.command]]. It runs instead of `dispatch`. If it prints to standard
+/// output, that Tab offers no computed values.
 @inline
 pub fn run_with_completions<T: cli.Command>(app: App, completions: |mut Tab| -> (), dispatch: |T| -> u8 fails E) -> u8
     needs { std.sys.Env, std.sys.Stdio } fails E {

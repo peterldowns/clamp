@@ -23,46 +23,12 @@ pub enum Command {
     Ops(Ops),
 }
 
-@derive(cli.Command)
-pub enum Ops {
-    /// Record migrations as applied without running them.
-    MarkApplied(Selection),
-    /// Remove the records of migrations.
-    MarkUnapplied(Selection),
-    /// Store a given checksum in a migration's record.
-    SetChecksum(SetChecksum),
-    /// Recompute checksums from the files.
-    RecalculateChecksum(Selection),
-}
-
-@derive(cli.Command)
-pub struct Selection {
-    @cli.Command(positional: true, value_name: "ID", complete: "none", help: "Migrations to change")
-    ids: Vec<str>,
-    @cli.Command(short: "i", complete: "none", help: "Migration to change; repeat for more")
-    id: Vec<str>,
-    @cli.Command(short: "a", conflicts: "ids id", help: "Change every migration")
-    all: bool,
-}
-
-@derive(cli.Command)
-pub struct SetChecksum {
-    @cli.Command(positional: true, value_name: "ID", complete: "none", help: "Migration to change")
-    target: Option<str>,
-    @cli.Command(positional: true, value_name: "CHECKSUM", complete: "none", help: "Checksum to store")
-    new_checksum: Option<str>,
-    @cli.Command(short: "i", complete: "none", help: "Migration to change")
-    id: Option<str>,
-    @cli.Command(short: "c", complete: "none", help: "Checksum to store")
-    checksum: Option<str>,
-}
-
 pub fn main() -> u8 needs { std.sys.Env, std.sys.Fs, std.sys.Stdio } fails { std.sys.IoError } {
     run()?
 }
 
 pub fn run() -> u8 needs { std.sys.Env, std.sys.Fs, std.sys.Stdio } fails { std.sys.IoError } {
-    clamp.run_with_completions<Invocation>(app(), completions, dispatch)?
+    clamp.run_with_completions<Invocation>(app(), complete, dispatch)?
 }
 
 pub fn app() -> clamp.App {
@@ -77,35 +43,12 @@ pub fn app() -> clamp.App {
     }
 }
 
-/// Print what each command would change. A real program would update its database here.
 priv fn dispatch(invocation: Invocation) -> u8 needs { std.sys.Stdio } fails { std.sys.IoError } {
     let Command.Ops(action) = invocation.command
-    match action {
-        Ops.MarkApplied(selection) => change("mark applied", selection)?,
-        Ops.MarkUnapplied(selection) => change("mark unapplied", selection)?,
-        Ops.RecalculateChecksum(selection) => change("recalculate checksum", selection)?,
-        Ops.SetChecksum(args) => {
-            let id = args.target ?? args.id ?? ""
-            let checksum = args.new_checksum ?? args.checksum ?? ""
-            if id.is_empty() || checksum.is_empty() {
-                return refuse("name a migration and a checksum")
-            }
-            std.sys.Stdio.write_out("set checksum: $id $checksum\n")?
-            0
-        },
-    }
+    action.run()?
 }
 
-priv fn change(action: str, selection: Selection) -> u8 needs { std.sys.Stdio } fails { std.sys.IoError } {
-    let ids = selection.ids.clone()
-    for id in selection.id { ids.push(id.clone()) }
-    if ids.is_empty() && !selection.all { return refuse("name a migration, or use --all") }
-    let what = if selection.all { "every migration" } else { std.text.join(ids, " ") }
-    std.sys.Stdio.write_out("$action: $what\n")?
-    0
-}
-
-priv fn refuse(message: str) -> u8 needs { std.sys.Stdio } {
-    std.sys.Stdio.eprintln("error: $message")
-    2
+/// Let each group of commands complete its own arguments.
+pub fn complete(mut tab: clamp.Tab) needs { std.sys.Fs } {
+    tab.command("ops", Ops.complete)
 }

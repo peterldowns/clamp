@@ -31,14 +31,15 @@ It fills in `0002_teams`, the only migration not on the line yet.
 
 ## What to look at
 
-- [complete.blood](complete.blood) registers one function for the arguments and
-  the `--id` option of all four commands. The function reads the rest of the command line to skip IDs already given, and offers
-  nothing after `--all` or for a second ID in `set-checksum`.
+- [ops.blood](ops.blood) keeps the arguments, action and completion of each
+  command together. The completion functions read the rest of the command line to
+  skip IDs already given. They offer nothing after `--all`, or for a second ID in
+  `set-checksum`.
 - [settings.blood](settings.blood) finds the directory from `--migrations`,
   `MIGRATIONS_DIR`, or a configuration file, and lists the IDs. Any problem on
   the way becomes an empty list of candidates.
-- [main.blood](main.blood) defines the commands. `Options` is a struct of its own
-  so that completion can read it. `--migrations` completes directory names with
+- [main.blood](main.blood) connects the commands to the program. `Options` is a
+  struct of its own so that completion can read it. `--migrations` completes directory names with
   the `complete: "dirs"` attribute.
 - [main_tests.blood](main_tests.blood) presses Tab in memory with
   `clamp.complete_line`, using files that exist only in the test.

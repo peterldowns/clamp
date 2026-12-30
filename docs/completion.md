@@ -90,17 +90,21 @@ PowerShell and other shells aren't supported.
 ## Compute values in your code
 
 Some values are only known when someone presses Tab, such as the builds in a
-directory. Write a function that finds them, and register it for a command's
-arguments or for one of its options:
+directory. Write a function that finds them, and register it beside the command
+that takes them:
 
 ```blood
-pub fn run() -> u8 needs { std.sys.Env, std.sys.Fs, std.sys.Stdio } {
-    clamp.run_with_completions<Invocation>(app(), completions, dispatch)
+@derive(cli.Command)
+pub struct Deploy {
+    @cli.Command(positional: true, complete: "none")
+    build: str,
+    @cli.Command(complete: "none")
+    after: Option<str>,
 }
 
-priv fn completions(mut tab: clamp.Tab) needs { std.sys.Fs } {
-    tab.args("deploy", builds)
-    tab.flag("logs show", "build", builds)
+pub fn Deploy.complete(mut tab: clamp.Tab) needs { std.sys.Fs } {
+    tab.args(builds)
+    tab.flag("after", builds)
 }
 
 /// Offer the builds in the `--store` directory.
@@ -114,21 +118,37 @@ priv fn builds(line: clamp.Line) -> Vec<clamp.Candidate> needs { std.sys.Fs } {
 }
 ```
 
-`run_with_completions` otherwise works like `clamp.run`. The two calls match
-cobra's:
+Then connect the commands to the program, as `dispatch` does for running them:
+
+```blood
+pub fn run() -> u8 needs { std.sys.Env, std.sys.Fs, std.sys.Stdio } {
+    clamp.run_with_completions<Invocation>(app(), complete, dispatch)
+}
+
+priv fn complete(mut tab: clamp.Tab) needs { std.sys.Fs } {
+    tab.command("deploy", Deploy.complete)
+    tab.command("logs", Logs.complete)
+}
+```
+
+`run_with_completions` otherwise works like `clamp.run`. The calls match cobra's:
 
 | clamp | cobra |
 | --- | --- |
-| `tab.args("deploy", builds)` | `deploy.ValidArgsFunction = builds` |
-| `tab.flag("deploy", "build", builds)` | `deploy.RegisterFlagCompletionFunc("build", builds)` |
+| `tab.args(builds)` | `cmd.ValidArgsFunction = builds` |
+| `tab.flag("after", builds)` | `cmd.RegisterFlagCompletionFunc("after", builds)` |
+| `tab.command("deploy", Deploy.complete)` | `root.AddCommand(deployCmd)` |
 
-- Name a nested command by its path, as in `"logs show"`. Use `""` for the
+- `tab` refers to the command it was passed to. A group such as `logs` calls
+  `tab.command` for its own subcommands, and several commands can share one
+  function.
+- Outside every `tab.command`, `tab` refers to the program itself and its
   [options shared by every command](commands.md#options-for-every-command).
 - Name an option as a user types it, without the dashes.
 - A function's answer is exactly what Tab offers. Everything else keeps the
   completion that its type and its `complete` attribute give it.
-- One function can serve several commands. A function can't fail, so decide what
-  an error means. Here `?? []` offers nothing.
+- A function can't fail, so decide what an error means. Here `?? []` offers
+  nothing.
 
 Set `complete: "none"` on the arguments you compute. The attribute applies when
 no function is asked, such as after an option that the program doesn't have.
@@ -161,8 +181,8 @@ pub struct Invocation {
 }
 ```
 
-The [migrations example](../examples/migrations/complete.blood) registers one
-function for four commands. It skips values already on the line and finds its
+The [migrations example](../examples/migrations/ops.blood) keeps each command's
+arguments, action and completion together. It skips values already on the line and finds its
 directory from an option, the environment, or a configuration file.
 [Testing](testing.md#check-computed-values) shows how to test such a function.
 

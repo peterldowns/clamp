@@ -13,7 +13,7 @@ priv fn seed() needs { std.sys.Fs } fails { std.sys.IoError, std.NotFound } {
 
 /// What Tab offers at the end of `line`, or `static` when no function is registered there.
 priv fn tab(line: str) -> str needs { std.sys.Env, std.sys.Fs } {
-    let .Some(found) = clamp.complete_line<Invocation>(app(), line, completions) else { return "static" }
+    let .Some(found) = clamp.complete_line<Invocation>(app(), line, complete) else { return "static" }
     let ids: Vec<str> = []
     for candidate in found { ids.push(candidate.value.clone()) }
     std.text.join(ids, " ")
@@ -109,6 +109,6 @@ test "commands report what they would change" {
 test "examples and completions name real commands and options" {
     assert clamp.stale_references<Invocation>(app()).is_empty()
     provide { std.sys.MemFs } {
-        assert clamp.stale_completions<Invocation>(app(), completions).is_empty()
+        assert clamp.stale_completions<Invocation>(app(), complete).is_empty()
     }
 }

@@ -1,0 +1,111 @@
+namespace migrations
+
+@derive(cli.Command)
+pub enum Ops {
+    /// Record migrations as applied without running them.
+    MarkApplied(Selection),
+    /// Remove the records of migrations.
+    MarkUnapplied(Selection),
+    /// Store a given checksum in a migration's record.
+    SetChecksum(SetChecksum),
+    /// Recompute checksums from the files.
+    RecalculateChecksum(Selection),
+}
+
+/// Print what each command would change. A real program would update its database here.
+pub fn Ops.run(ops: Ops) -> u8 needs { std.sys.Stdio } fails { std.sys.IoError } {
+    match ops {
+        Ops.MarkApplied(args) => args.run("mark applied")?,
+        Ops.MarkUnapplied(args) => args.run("mark unapplied")?,
+        Ops.RecalculateChecksum(args) => args.run("recalculate checksum")?,
+        Ops.SetChecksum(args) => args.run()?,
+    }
+}
+
+pub fn Ops.complete(mut tab: clamp.Tab) needs { std.sys.Fs } {
+    for command in ["mark-applied", "mark-unapplied", "recalculate-checksum"] {
+        tab.command(command, Selection.complete)
+    }
+    tab.command("set-checksum", SetChecksum.complete)
+}
+
+@derive(cli.Command)
+pub struct Selection {
+    @cli.Command(positional: true, value_name: "ID", complete: "none", help: "Migrations to change")
+    ids: Vec<str>,
+    @cli.Command(short: "i", complete: "none", help: "Migration to change; repeat for more")
+    id: Vec<str>,
+    @cli.Command(short: "a", conflicts: "ids id", help: "Change every migration")
+    all: bool,
+}
+
+pub fn Selection.run(args: Selection, action: str) -> u8 needs { std.sys.Stdio } fails { std.sys.IoError } {
+    let ids = args.ids.clone()
+    for id in args.id { ids.push(id.clone()) }
+    if ids.is_empty() && !args.all { return refuse("name a migration, or use --all") }
+    let what = if args.all { "every migration" } else { std.text.join(ids, " ") }
+    std.sys.Stdio.write_out("$action: $what\n")?
+    0
+}
+
+pub fn Selection.complete(mut tab: clamp.Tab) needs { std.sys.Fs } {
+    tab.args(remaining_ids)
+    tab.flag("id", remaining_ids)
+}
+
+/// Offer the IDs that the command line doesn't have yet.
+priv fn remaining_ids(line: clamp.Line) -> Vec<clamp.Candidate> needs { std.sys.Fs } {
+    let args = line.args<Selection>() catch { cli.Usage { .. } => return [] }
+    if args.all { return [] }
+    let found: Vec<clamp.Candidate> = []
+    for candidate in all_ids(line) {
+        if !args.ids.contains(candidate.value) && !args.id.contains(candidate.value) { found.push(candidate.clone()) }
+    }
+    found
+}
+
+@derive(cli.Command)
+pub struct SetChecksum {
+    @cli.Command(positional: true, value_name: "ID", complete: "none", help: "Migration to change")
+    target: Option<str>,
+    @cli.Command(positional: true, value_name: "CHECKSUM", complete: "none", help: "Checksum to store")
+    new_checksum: Option<str>,
+    @cli.Command(short: "i", complete: "none", help: "Migration to change")
+    id: Option<str>,
+    @cli.Command(short: "c", complete: "none", help: "Checksum to store")
+    checksum: Option<str>,
+}
+
+pub fn SetChecksum.run(args: SetChecksum) -> u8 needs { std.sys.Stdio } fails { std.sys.IoError } {
+    let id = args.target ?? args.id ?? ""
+    let checksum = args.new_checksum ?? args.checksum ?? ""
+    if id.is_empty() || checksum.is_empty() { return refuse("name a migration and a checksum") }
+    std.sys.Stdio.write_out("set checksum: $id $checksum\n")?
+    0
+}
+
+pub fn SetChecksum.complete(mut tab: clamp.Tab) needs { std.sys.Fs } {
+    tab.args(first_id)
+    tab.flag("id", first_id)
+}
+
+/// Offer every ID until the command line has one.
+priv fn first_id(line: clamp.Line) -> Vec<clamp.Candidate> needs { std.sys.Fs } {
+    let args = line.args<SetChecksum>() catch { cli.Usage { .. } => return [] }
+    if args.target.is_some() || args.id.is_some() { [] } else { all_ids(line) }
+}
+
+/// The migrations in the directory that the command line, the environment or the configuration
+/// file names. Any problem means no candidates.
+priv fn all_ids(line: clamp.Line) -> Vec<clamp.Candidate> needs { std.sys.Fs } {
+    let options = line.shared<Options>() catch { cli.Usage { .. } => return [] }
+    let .Some(dir) = migrations_dir(options) ?? .None else { return [] }
+    let found: Vec<clamp.Candidate> = []
+    for id in migration_ids(dir) ?? [] { found.push(clamp.Candidate { value: id.clone() }) }
+    found
+}
+
+priv fn refuse(message: str) -> u8 needs { std.sys.Stdio } {
+    std.sys.Stdio.eprintln("error: $message")
+    2
+}
