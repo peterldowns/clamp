@@ -106,7 +106,8 @@ For more information, try '--help'.
 - **Version with a commit.** Pass your build's commit and `--version` prints
   `1.0.0+commit.a1b2c3d`.
 - **In-memory tests.** Run your whole CLI in a Blood test, with no built binary.
-  Another test can report examples and headings that name a command you renamed.
+  Other tests can press Tab, or report examples, headings, and completions that
+  name a command you renamed.
   [Testing](docs/testing.md)
 
 Argument parsing, the base help text, and typo tips come from Blood's standard
@@ -118,13 +119,13 @@ examples, colored help, and commit metadata.
 You need Blood 0.0.26 and Clang 16 or newer. In a Blood project, run:
 
 ```sh
-blood pkg add github:peterldowns/clamp@v0.1.0 --path clamp --caps Env,Fs,Stdio
+blood pkg add github:peterldowns/clamp@v0.2.0 --path clamp --caps Env,Fs,Stdio
 ```
 
 This adds the following dependency to `package.blood`:
 
 ```blood
-Dep { name: "clamp", source: .Git { url: "https://github.com/peterldowns/clamp.git", tag: "v0.1.0", path: "clamp" }, caps: [.Env, .Fs, .Stdio] }
+Dep { name: "clamp", source: .Git { url: "https://github.com/peterldowns/clamp.git", tag: "v0.2.0", path: "clamp" }, caps: [.Env, .Fs, .Stdio] }
 ```
 
 clamp uses `.Env` and `.Stdio` to read arguments and print. It needs `.Fs` for
